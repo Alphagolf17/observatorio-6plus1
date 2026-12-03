@@ -36,7 +36,7 @@ jobs:
           pip install "yfinance>=0.2.50,<2" "pandas<3"
 
       - name: Probar registro histórico FRED
-        run: python -m unittest -v test_fred_vintages.py
+        run: python -m unittest -v test_fred_vintages.py test_comparativa_spy_365d.py
 
       - name: Ejecutar observatorio completo
         env:
@@ -53,6 +53,7 @@ jobs:
           python analisis_rotacion.py
           python diagnostico_mercado.py
           python backtest_6plus1.py
+          python comparativa_spy_365d.py
           python validacion_6plus1.py
           python sensibilidad_6plus1.py
 

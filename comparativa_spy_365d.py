@@ -1,0 +1,180 @@
+"""Comparación descriptiva de una regla fija vs. comprar y mantener (SPY, USD)."""
+
+import argparse
+from bisect import bisect_right
+import csv
+from dataclasses import dataclass
+from datetime import date, timedelta
+import json
+from math import isfinite
+from pathlib import Path
+
+RULE = {"entry_below": .03, "arm_above": .25, "trailing_points": .05}
+
+
+@dataclass(frozen=True)
+class Bar:
+    day: date
+    opening: float
+    closing: float
+
+
+def read_prices(path):
+    prices = []
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            if (row["symbol"] != "SPY"
+                    or row["price_basis"] != "dividend_and_split_adjusted"):
+                raise ValueError("Se requiere OHLC ajustado de SPY en USD.")
+            b = Bar(date.fromisoformat(row["date"]), float(row["open"]), float(row["close"]))
+            if not all(isfinite(x) and x > 0 for x in (b.opening, b.closing)):
+                raise ValueError(f"OHLC ajustado no válido: {b.day}")
+            if prices and b.day <= prices[-1].day:
+                raise ValueError(f"Fechas duplicadas o desordenadas: {b.day}")
+            prices.append(b)
+    return prices
+
+
+def annual_returns(prices):
+    days = [b.day for b in prices]
+    for i, b in enumerate(prices):
+        reference = b.day - timedelta(days=365)
+        j = bisect_right(days, reference, 0, i) - 1
+        # Fines de semana/festivos: usar la última sesión anterior al corte.
+        # Una interrupción mayor de siete días queda como dato no disponible.
+        yield (b.closing / prices[j].closing - 1
+               if j >= 0 and (reference - days[j]).days <= 7 else None)
+
+
+def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, buy_hold=False):
+    if not (all(isfinite(x) for x in (capital, commission, half_spread_bps))
+            and capital > commission >= 0 and 0 <= half_spread_bps < 10000):
+        raise ValueError("Capital o costes no válidos.")
+    if not (0 <= start < end < len(prices)) or len(yearly) != len(prices):
+        raise ValueError("Ventana insuficiente o entradas desalineadas.")
+    cash, units, peak = capital, 0.0, None
+    curve, trades = [capital], []
+    pending = None
+    spread = half_spread_bps / 10000
+    total_cost = spent_days = missing = 0
+
+    for i in range(start, end + 1):
+        b, annual = prices[i], yearly[i]
+        # El cierre de hoy solo puede decidir para la apertura siguiente.
+        if pending:
+            side, signal, reason = pending
+            price = b.opening * (1 + spread if side == "buy" else 1 - spread)
+            if side == "buy" and cash > commission:
+                units = (cash - commission) / price
+                cash = 0.0
+                traded_units = units
+            elif side == "sell" and units * price > commission:
+                traded_units = units
+                cash = units * price - commission
+                units, peak = 0.0, None
+            else:
+                raise ValueError("El coste impide ejecutar al siguiente precio disponible.")
+            cost = commission + abs(price - b.opening) * traded_units
+            total_cost += cost
+            trades.append({
+                "side": side, "reason": reason, "signal_close_date": signal.isoformat(),
+                "execution_open_date": b.day.isoformat(), "adjusted_open": b.opening,
+                "modeled_fill": price, "cost_usd": round(cost, 6),
+            })
+            pending = None
+
+        curve.append(cash + units * b.closing)
+        if i > start:
+            spent_days += bool(units)
+        missing += annual is None
+        if buy_hold:
+            if i == start:
+                pending = ("buy", b.day, "benchmark_start")
+            continue
+        if annual is None:
+            continue
+        if not units:
+            if annual < RULE["entry_below"] - 1e-12:
+                pending = ("buy", b.day, "return_365d_below_3pct")
+        else:
+            if annual > RULE["arm_above"] + 1e-12 or peak is not None:
+                peak = annual if peak is None else max(peak, annual)
+            if peak is not None and annual <= peak - RULE["trailing_points"] + 1e-12:
+                pending = ("sell", b.day, "return_365d_5pp_below_armed_peak")
+
+    running_max, worst = capital, 0.0
+    for value in curve:
+        running_max = max(running_max, value)
+        worst = min(worst, value / running_max - 1)
+    final = curve[-1]
+    elapsed = (prices[end].day - prices[start].day).days
+    return {
+        "start_signal_date": prices[start].day.isoformat(),
+        "end_mark_date": prices[end].day.isoformat(),
+        "final_usd": round(final, 2), "total_return_pct": round((final / capital - 1) * 100, 4),
+        "annualized_return_pct": round(((final / capital) ** (365 / elapsed) - 1) * 100, 4),
+        "max_drawdown_pct": round(worst * 100, 4),
+        "exposure_pct": round(100 * spent_days / (end - start), 2),
+        "operations": len(trades), "estimated_cost_usd": round(total_cost, 2),
+        "position_open_at_end": bool(units), "missing_signal_days": missing,
+        "unfilled_last_signal": pending[0] if pending else None,
+        "trades": trades,
+    }
+
+
+def compare(prices, capital, commission, spread, start_on=None, end_on=None):
+    returns = list(annual_returns(prices))
+    indices = [i for i, b in enumerate(prices)
+               if (start_on is None or b.day >= start_on)
+               and (end_on is None or b.day <= end_on)]
+    eligible = [i for i in indices if returns[i] is not None]
+    if not eligible or eligible[0] >= indices[-1]:
+        raise ValueError("No hay ventana comparable con 365 días de calentamiento.")
+    args = (prices, returns, eligible[0], indices[-1], capital, commission, spread)
+    return {"rule_365d": simulate(*args), "buy_and_hold": simulate(*args, buy_hold=True)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prices", type=Path, default=Path("historico_inicial/market_SPY_adjusted.csv"))
+    parser.add_argument("--output", type=Path, default=Path("output/comparativa_spy_365d.json"))
+    parser.add_argument("--capital", type=float, default=5000)
+    parser.add_argument("--commission", type=float, default=1)
+    parser.add_argument("--half-spread-bps", type=float, default=5)
+    opts = parser.parse_args()
+    prices = read_prices(opts.prices)
+    args = (prices, opts.capital, opts.commission, opts.half_spread_bps)
+    result = {
+        "schema_version": 1, "instrument": "SPY", "currency": "USD",
+        "data": {"from": prices[0].day.isoformat(), "to": prices[-1].day.isoformat(),
+                 "rows": len(prices), "source": "historical adjusted OHLC from repository"},
+        "rule": RULE,
+        "assumptions": {
+            "initial_usd": opts.capital, "commission_usd_per_order": opts.commission,
+            "half_spread_bps_per_order": opts.half_spread_bps,
+            "fill": "next available session open after signal close",
+            "terminal": "mark both portfolios at final close; no forced liquidation",
+            "cash_yield_pct": 0, "tax_modeled": False, "fractional_units": True,
+        },
+        "caveats": [
+            "Proxy SPY/USD, no equivale a SPYL/EUR ni a sus costes de ejecución.",
+            "OHLC ajustado incluye dividendos y splits; no son precios nominales del bróker.",
+            "Sin aportaciones, remuneración de efectivo ni impuestos.",
+            "Resultado retrospectivo; los cortes no son una muestra virgen.",
+            "Los subperiodos reinician posiciones y capital, y no deben encadenarse.",
+        ],
+        "full": compare(*args),
+        "subperiods": {},
+    }
+    for label, lo, hi in [("2017_2021", date(2017, 1, 1), date(2021, 12, 31)),
+                          ("2022_onward", date(2022, 1, 1), None)]:
+        try:
+            result["subperiods"][label] = compare(*args, start_on=lo, end_on=hi)
+        except ValueError as exc:
+            result["subperiods"][label] = {"unavailable": str(exc)}
+    opts.output.parent.mkdir(parents=True, exist_ok=True)
+    opts.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
