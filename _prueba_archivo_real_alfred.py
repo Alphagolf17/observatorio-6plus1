@@ -59,6 +59,23 @@ def short_diagnosis(symbol):
         try:
             with urlopen(Request(endpoint + "?" + urlencode(params)), timeout=25) as f:
                 raw = json.load(f)
+            lo_, hi_ = date.fromisoformat(raw["realtime_start"]), date.fromisoformat(raw["realtime_end"])
+            issues = Counter()
+            for row in raw["observations"]:
+                obs = date.fromisoformat(row["date"])
+                a = date.fromisoformat(row["realtime_start"])
+                b = date.fromisoformat(row["realtime_end"])
+                is_missing = row["value"] in ("", ".", None)
+                label = "missing" if is_missing else "numeric"
+                for condition, reason in ((a < lo_, "start_before_requested"),
+                                          (b > hi_, "end_after_requested"),
+                                          (a > b, "range_inverted"),
+                                          (obs > a, "observation_after_start")):
+                    if condition:
+                        issues[f"{reason}_{label}"] += 1
+            if issues:
+                result.append({"start": lo, "end": hi, "interval_issues": issues})
+                continue
             arc = Archive(raw)
             days = [d for d in sessions if lo < d.isoformat() <= hi]
             result.append({"start": lo, "end": hi, "observations": len(arc.dates),
