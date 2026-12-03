@@ -63,3 +63,24 @@ class TestAvailability(unittest.TestCase):
             self.assertEqual(r["sessions"][0]["series"]["VIXCLS"]["status"], "missing_archive")
             with self.assertRaises(ValueError):
                 build(path, ["2025-01-10", "2025-01-10"])
+
+
+    def test_quarantine_keeps_known_history_without_repairing_future_row(self):
+        impossible = observation("2025-01-10", "2025-01-08", "2025-01-11", "999")
+        known_later = observation("2025-01-10", "2025-01-13", "2025-02-01", "250")
+        with self.assertRaises(ValueError):
+            Archive(response(self.old, impossible, known_later))
+        data = response(self.old, impossible, known_later)
+        a = Archive(data, quarantine_future_observations=True)
+        self.assertEqual(a.quarantined_future_rows, 1)
+        self.assertEqual(a.at(date(2025, 1, 10))["value"], "100")
+        self.assertEqual(a.at(date(2025, 1, 13))["status"], "unavailable")
+        self.assertEqual(a.at(date(2025, 1, 14))["value"], "250")
+        bad = dict(impossible, realtime_end="2025-01-01")
+        with self.assertRaises(ValueError):
+            Archive(response(bad), quarantine_future_observations=True)
+        with TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path / "VIXCLS.json").write_text(json.dumps(data))
+            out = build(path, ["2025-01-13"], quarantine_future_observations=True)
+            self.assertEqual(out["quarantined_future_rows"], {"VIXCLS": 1})
