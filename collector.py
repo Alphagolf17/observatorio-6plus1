@@ -6,8 +6,9 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 OUT = Path('output')
 OUT.mkdir(exist_ok=True)
@@ -17,6 +18,77 @@ SERIES = ('WALCL', 'WTREGEN', 'RRPONTSYD', 'DGS10', 'DFII10', 'BAMLH0A0HYM2', 'V
 ERRORS = []
 SUMMARY = {'collected_at_utc': STAMP, 'markets': {}, 'macro': {}, 'warnings': ERRORS,
            'complete': False, 'disclaimer': 'Datos con retrasos y frecuencias distintas. No representan flujos netos de capital.'}
+
+
+# Ventanas de inspección en días naturales; no son calendarios de festivos
+# ni estimaciones del tiempo que tardó la fuente en publicar el dato.
+MARKET_MAX_AGE_DAYS = 5
+FRED_WEEKLY = frozenset({"WALCL", "WTREGEN"})
+FRED_DAILY_MAX_AGE_DAYS = 7
+FRED_WEEKLY_MAX_AGE_DAYS = 12
+
+
+def series_manifest(summary):
+    collected = datetime.fromisoformat(summary['collected_at_utc'])
+    reference = collected.astimezone(ZoneInfo('America/New_York')).date()
+    entries = []
+    for group, required in (('markets', SYMBOLS), ('macro', SERIES)):
+        market_group = group == 'markets'
+        for identifier in required:
+            datum = summary[group].get(identifier)
+            last_date = datum['last_date'] if datum else None
+            age = (reference - date.fromisoformat(last_date)).days if last_date else None
+            weekly = not market_group and identifier in FRED_WEEKLY
+            limit = (MARKET_MAX_AGE_DAYS if market_group else
+                     FRED_WEEKLY_MAX_AGE_DAYS if weekly else FRED_DAILY_MAX_AGE_DAYS)
+            if age is None:
+                status = 'missing'
+            elif age < 0:
+                status = 'future_date'
+            elif age > limit:
+                status = 'review_age'
+            else:
+                status = 'within_review_window'
+            entries.append({
+                'id': identifier,
+                'group': group,
+                'source': 'Alpha Vantage' if market_group else 'FRED',
+                'source_url': ('https://www.alphavantage.co/documentation/#daily' if market_group
+                               else f'https://fred.stlouisfed.org/series/{identifier}'),
+                'frequency': ('market_session' if market_group else
+                              'weekly' if weekly else 'business_day'),
+                'last_observation_date': last_date,
+                'collected_at_utc': summary['collected_at_utc'],
+                'published_at_utc': None,
+                'observation_age_calendar_days': age,
+                'review_after_calendar_days': limit,
+                'observations': datum['observations'] if datum else 0,
+                'status': status,
+            })
+    return {
+        'schema_version': 1,
+        'reference_date': reference.isoformat(),
+        'reference_timezone': 'America/New_York',
+        'note': ('La antigüedad no mide el retraso de publicación. '
+                 'La ventana es orientativa y no usa un calendario de festivos.'),
+        'series': entries,
+    }
+
+
+def save_report():
+    SUMMARY['series_manifest'] = series_manifest(SUMMARY)
+    path = OUT / 'report.json'
+    temp = path.with_suffix('.json.tmp')
+    temp.write_text(json.dumps(SUMMARY, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    temp.replace(path)
+
+
+def safe_error(exc, key):
+    message = str(exc)
+    if key:
+        for form in {key, urllib.parse.quote(key, safe=''), urllib.parse.quote_plus(key)}:
+            message = message.replace(form, '[oculto]')
+    return message
 
 
 def fetch(url, params):
@@ -85,21 +157,27 @@ def fred(series_id, key):
 
 
 def main():
+    global STAMP
+    STAMP = datetime.now(timezone.utc).isoformat()
+    SUMMARY.update(collected_at_utc=STAMP, markets={}, macro={}, complete=False)
+    ERRORS.clear()
     av, fk = os.environ.get('ALPHAVANTAGE_API_KEY'), os.environ.get('FRED_API_KEY')
-    if not av or not fk:
-        print('Faltan secretos ALPHAVANTAGE_API_KEY o FRED_API_KEY', file=sys.stderr)
-        return 1
     # Evitar reutilizar como actuales los CSV de una ejecución anterior que falle.
     for symbol in SYMBOLS:
         (OUT / f'market_{symbol}.csv').unlink(missing_ok=True)
     for series in SERIES:
         (OUT / f'fred_{series}.csv').unlink(missing_ok=True)
+    if not av or not fk:
+        ERRORS.append({'error': 'Faltan secretos ALPHAVANTAGE_API_KEY o FRED_API_KEY'})
+        save_report()
+        print('Faltan secretos ALPHAVANTAGE_API_KEY o FRED_API_KEY', file=sys.stderr)
+        return 1
     for symbol in SYMBOLS:
         try:
             market(symbol, av)
             print('OK mercado:', symbol)
         except Exception as exc:
-            ERRORS.append({'source': 'Alpha Vantage', 'symbol': symbol, 'error': str(exc)})
+            ERRORS.append({'source': 'Alpha Vantage', 'symbol': symbol, 'error': safe_error(exc, av)})
             print('ERROR mercado:', symbol, type(exc).__name__)
         time.sleep(1)
     for series in SERIES:
@@ -107,10 +185,10 @@ def main():
             fred(series, fk)
             print('OK macro:', series)
         except Exception as exc:
-            ERRORS.append({'source': 'FRED', 'series': series, 'error': str(exc)})
+            ERRORS.append({'source': 'FRED', 'series': series, 'error': safe_error(exc, fk)})
             print('ERROR macro:', series, type(exc).__name__)
     SUMMARY['complete'] = len(SUMMARY['markets']) == len(SYMBOLS) and len(SUMMARY['macro']) == len(SERIES)
-    (OUT / 'report.json').write_text(json.dumps(SUMMARY, ensure_ascii=False, indent=2), encoding='utf-8')
+    save_report()
     if not SUMMARY['complete']:
         print(f'RECOPILACIÓN INCOMPLETA: {len(SUMMARY["markets"])}/{len(SYMBOLS)} mercados, '
               f'{len(SUMMARY["macro"])}/{len(SERIES)} series macro', file=sys.stderr)
