@@ -1,0 +1,31 @@
+name: Piloto macro aislado
+on:
+  push:
+    branches: [validacion/piloto-macro-20261203]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'numpy==2.5.5' 'pandas==3.1.2'
+      - run: python -m unittest -v test_piloto_macro test_alfred_disponibilidad
+      - name: Fetch point-in-time archives into runner temp
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: python _descargar_macro_piloto.py "$RUNNER_TEMP/alfred"
+      - name: Score and purge source files
+        run: |
+          trap 'rm -rf "$RUNNER_TEMP/alfred"' EXIT
+          python piloto_macro.py historico_inicial/market_SPY_adjusted.csv "$RUNNER_TEMP/alfred" "$RUNNER_TEMP/piloto_macro.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piloto-macro-resumen
+          path: ${{ runner.temp }}/piloto_macro.json
+          if-no-files-found: error
+          retention-days: 7
