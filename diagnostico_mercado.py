@@ -17,7 +17,7 @@ TECH = ("QQQ", "SMH", "XLK", "ASML")
 CREDIT = "BAMLH0A0HYM2"
 VOLATILITY = "VIXCLS"
 EXPECTED_SIGNALS = 6
-EXPECTED_ASSETS = 20
+MIN_MULTI_ASSETS = 15
 
 
 def load(filename):
@@ -91,9 +91,16 @@ def main():
             "Radar principal incompleto"
         )
 
-    if multi["coverage"]["valid"] != EXPECTED_ASSETS:
-        raise SystemExit(
-            "Radar multiactivo incompleto"
+    multi_coverage = multi["coverage"]
+    valid_assets = multi_coverage["valid"]
+    expected_assets = multi_coverage["expected"]
+    if not MIN_MULTI_ASSETS <= valid_assets <= expected_assets:
+        raise SystemExit("Cobertura multiactivo insuficiente o incoherente")
+    partial_coverage = valid_assets < expected_assets
+    if partial_coverage:
+        input_warnings.append(
+            f"Cobertura multiactivo parcial: {valid_assets}/{expected_assets}. "
+            "No inferir señales de los activos sin datos."
         )
 
     assets = {
@@ -240,6 +247,11 @@ def main():
         "traffic_light_existing":
             risk["traffic_light"],
         "groups": groups,
+        "multi_asset_coverage": {
+            "valid": valid_assets,
+            "expected": expected_assets,
+            "status": "partial" if partial_coverage else "complete",
+        },
         "macro_observations": {
             CREDIT: macro.get(CREDIT),
             VOLATILITY: macro.get(VOLATILITY),
@@ -273,6 +285,8 @@ def main():
         f"Cierre de referencia: {reference_date}",
         f"Semaforo original: {risk['traffic_light']}",
         f"Riesgo original: {risk['risk_score_0_100']}/100",
+        f"Cobertura multiactivo: {valid_assets}/{expected_assets}"
+        + (" (parcial)" if partial_coverage else ""),
         "",
         "## Grupos sectoriales",
     ]

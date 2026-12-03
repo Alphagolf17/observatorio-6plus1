@@ -6,11 +6,14 @@ Conserva una fotografia diaria de la clasificacion.
 No genera operaciones de inversion.
 """
 import json
+import math
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 import yfinance as yf
+
+from calendario_radar import META, NY, independent_close, session_end
 
 ASSETS = {
     "SPY": "S&P 500",
@@ -26,7 +29,7 @@ ASSETS = {
     "XLU": "Utilities",
     "CIBR": "Ciberseguridad",
     "COPX": "Mineras de cobre",
-    "GLD": "Oro ETF",
+    "GLD": "ETF de oro (NYSE Arca)",
     "BTC-USD": "Bitcoin USD",
     "EWT": "Taiwan ETF",
     "EWY": "Corea del Sur ETF",
@@ -71,11 +74,12 @@ def get_reference_date():
     return reference
 
 
-def download_close(ticker, reference):
+def download_close(ticker):
     data = yf.download(
         ticker,
         period="1y",
         interval="1d",
+        ignore_tz=ticker not in META,
         auto_adjust=True,
         progress=False,
         threads=False,
@@ -94,13 +98,25 @@ def download_close(ticker, reference):
         close, errors="coerce"
     ).dropna()
 
-    close = close[close > 0].sort_index()
-    close = close[
-        ~close.index.duplicated(keep="last")
-    ]
+    close = close[close.map(lambda price: math.isfinite(price) and price > 0)]
+    index = pd.DatetimeIndex(close.index)
+    if ticker in META:
+        if index.tz is None:
+            raise ValueError("Fuente sin zona horaria en la serie diaria")
+        index = index.tz_convert(NY if ticker == "GLD" else timezone.utc)
+        if not (index == index.normalize()).all():
+            raise ValueError("Fuente con un inicio de día incompatible con su calendario")
+        index = index.tz_localize(None)
 
-    # Normalizar las fechas, sin interpretar horas intradia.
-    close.index = pd.to_datetime(close.index).normalize()
+    close.index = index.normalize()
+    return close[~close.index.duplicated(keep="last")].sort_index()
+
+
+def ranking_close(close, ticker, reference, now):
+    if ticker in META:
+        end = session_end(ticker, reference)
+        if end is None or end > now:
+            raise ValueError("El cierre de referencia aún no consta como completado en el calendario")
 
     # Eliminar todos los precios posteriores al cierre
     # utilizado por el radar principal.
@@ -132,16 +148,25 @@ def main():
 
     histories = {}
     warnings = []
+    market_closes = {}
 
     for ticker in ASSETS:
         try:
-            histories[ticker] = download_close(
-                ticker, reference
-            )
+            close = download_close(ticker)
+            if ticker in META:
+                prices = {stamp.date(): float(value) for stamp, value in close.items()}
+                market_closes[ticker] = independent_close(ticker, prices, now)
+            histories[ticker] = ranking_close(close, ticker, reference, now)
         except Exception as exc:
             warnings.append(
                 f"{ticker}: {type(exc).__name__}: {exc}"
             )
+
+    for ticker in META:
+        if ticker not in market_closes:
+            market_closes[ticker] = independent_close(ticker, {}, now)
+            if market_closes[ticker]["status"] == "missing":
+                market_closes[ticker]["status"] = "unavailable"
 
     if "SPY" not in histories:
         raise SystemExit(
@@ -224,13 +249,17 @@ def main():
         "benchmark": "SPY",
         "price_basis": "Yahoo Finance auto_adjust=True",
         "coverage": coverage,
+        "independent_daily_closes": market_closes,
         "assets": results,
         "warnings": warnings,
         "limitations": [
             "Solo se utilizan precios hasta la fecha de referencia.",
             "La fecha de referencia procede del radar principal.",
             "No se mezclan sesiones bursatiles abiertas.",
-            "Bitcoin se alinea con las sesiones de SPY.",
+            "El ranking alinea BTC y SPY por etiqueta de fecha, no por hora de cierre.",
+            "El dato BTC del ranking no habría estado disponible al cierre de SPY ese día.",
+            "Los cierres independientes no son intradía ni informan la hora de publicación.",
+            "GLD representa un ETF estadounidense, no oro spot ni un precio en EUR.",
             "Los retornos usan precios ajustados de Yahoo Finance.",
             "Los ajustes historicos pueden revisarse posteriormente.",
             "Fortaleza relativa no demuestra flujos institucionales.",
@@ -256,6 +285,19 @@ def main():
             f"{asset['return_pct']['20']:+.2f}% | "
             f"{asset['relative_vs_spy_pp']['20']:+.2f} |"
         )
+
+    lines.extend(["", "## Cierres en su propio calendario",
+                  "", "| Serie | Día observado | Día esperado | Cierre USD | Cambio diario | Estado |",
+                  "|---|---|---|---:|---:|---|"])
+    for ticker, point in market_closes.items():
+        close = point["close_usd"]
+        change = point["daily_change_pct"]
+        close_label = "—" if close is None else f"{close:,.2f}"
+        change_label = "—" if change is None else f"{change:+.2f}%"
+        lines.append(f"| {ticker} | {point['observed_day'] or '—'} | "
+                     f"{point['expected_day'] or '—'} | {close_label} | "
+                     f"{change_label} | {point['status']} |")
+    lines.append("GLD es un ETF en USD; BTC usa días UTC completos. No son precios en directo.")
 
     if warnings:
         lines.extend(["", "## Advertencias"])

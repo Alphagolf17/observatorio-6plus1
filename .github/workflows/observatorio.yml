@@ -23,6 +23,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Preparar Python
         uses: actions/setup-python@v5
@@ -33,6 +34,9 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install "yfinance>=0.2.50,<2" "pandas<3"
+
+      - name: Ejecutar todas las pruebas unitarias
+        run: python -m unittest discover -v
 
       - name: Ejecutar observatorio completo
         env:
@@ -49,11 +53,12 @@ jobs:
           python analisis_rotacion.py
           python diagnostico_mercado.py
           python backtest_6plus1.py
+          python comparativa_spy_365d.py
           python validacion_6plus1.py
           python sensibilidad_6plus1.py
 
       - name: Conservar historicos y senales
-        if: success()
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
         run: |
           set -euo pipefail
 

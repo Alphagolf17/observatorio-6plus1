@@ -1,0 +1,22 @@
+{
+  "ficha": {
+    "id": "ejemplo-no-real",
+    "carril": "tactico",
+    "instrumento": "Serie ficticia A (EUR, plaza de ejemplo)",
+    "redactada_en": "2026-10-01T10:00:00+02:00",
+    "vence_en": "2026-10-08T17:30:00+02:00",
+    "tesis": "La recuperación abarcará más sectores y no solo el índice.",
+    "contraargumento": "Una subida aislada en el sector líder puede arrastrar al índice.",
+    "confirmacion": "Dos cierres seguidos con más sectores al alza que a la baja.",
+    "invalidacion": "Deterioro simultáneo de amplitud y crédito en dos cierres.",
+    "factor_concentracion": "Comprobar exposición agregada al sector líder, incluidas participaciones indirectas."
+  },
+  "pruebas": [
+    {
+      "fuente": "https://example.test/boletin",
+      "conocida_en": "2026-10-01T09:30:00+02:00",
+      "observacion": "Ejemplo sintético con subida del índice y escasa amplitud."
+    }
+  ],
+  "revision": null
+}
