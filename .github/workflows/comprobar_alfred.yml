@@ -1,0 +1,33 @@
+name: Verificacion aislada ALFRED
+on:
+  push:
+    branches:
+      - validacion/alfred-20261203
+permissions:
+  contents: read
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Probar el importador
+        run: python -m unittest test_alfred_disponibilidad
+      - name: Medir cobertura sin publicar valores
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          mkdir -p alfred_audit
+          python _prueba_archivo_real_alfred.py > alfred_audit/cobertura.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cobertura-alfred
+          path: alfred_audit/cobertura.json
+          retention-days: 7
+          if-no-files-found: warn

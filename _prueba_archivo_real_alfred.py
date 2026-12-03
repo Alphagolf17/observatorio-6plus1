@@ -1,0 +1,93 @@
+"""One-off ALFRED archive audit. Prints only coverage and non-value metadata."""
+import csv
+import json
+import os
+from collections import Counter
+from datetime import date
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from alfred_disponibilidad import Archive, SERIES
+
+endpoint = "https://api.stlouisfed.org/fred/series/observations"
+start, end = "2015-12-01", "2026-12-02"
+price_path = Path("historico_inicial/market_SPY_adjusted.csv")
+with price_path.open(encoding="utf-8-sig", newline="") as stream:
+    sessions = sorted({date.fromisoformat(r["date"]) for r in csv.DictReader(stream)
+                       if "2016-01-01" <= r["date"] <= end})
+if not sessions:
+    raise SystemExit("No hay sesiones en el intervalo")
+key = os.getenv("FRED_API_KEY")
+if not key:
+    raise SystemExit("No hay clave configurada para la fuente oficial FRED")
+
+def retrieve(symbol):
+    params = dict(series_id=symbol, api_key=key, file_type="json", units="lin",
+                  output_type=1, realtime_start=start, realtime_end=end,
+                  observation_start=start, observation_end=end, limit=10000)
+    blob = None
+    acc = []
+    for _ in range(20):
+        params["offset"] = len(acc)
+        req = Request(endpoint + "?" + urlencode(params))
+        with urlopen(req, timeout=30) as f:
+            page = json.load(f)
+        if page["offset"] != len(acc):
+            raise ValueError("unexpected offset")
+        if blob is None:
+            blob = page
+        if any(page[x] != blob[x] for x in ("count", "realtime_start", "realtime_end", "output_type", "units")):
+            raise ValueError("page metadata changed")
+        rows = page["observations"]
+        acc.extend(rows)
+        if len(acc) == blob["count"]:
+            return dict(blob, observations=acc, offset=0)
+        if not rows or len(acc) > blob["count"]:
+            raise ValueError("incomplete or overlapping pages")
+    raise ValueError("pagination limit")
+
+results = {}
+for symbol in SERIES:
+    try:
+        raw = retrieve(symbol)
+        ar = Archive(raw)
+        max_age = 12 if symbol in ("WALCL", "WTREGEN") else 7
+        bins = {"2016_2022": Counter(), "2023_plus": Counter()}
+        first = latest = first_uncensored = None
+        delays = []
+        strictly_revised = 0
+        for obs, (_, vv) in ar.versions.items():
+            first_real = next((v.start for v in vv if v.value is not None), None)
+            if first_real and first_real > ar.start:
+                delays.append((first_real - obs).days)
+            strictly_revised += len({v.value for v in vv if v.value is not None}) > 1
+        for session in sessions:
+            row = ar.at(session, max_age=max_age)
+            bin_ = "2016_2022" if session.year < 2023 else "2023_plus"
+            bins[bin_][row["status"]] += 1
+            if row["status"] == "available":
+                selected = {k: row[k] for k in ("observation_date", "vintage_start", "vintage_start_possibly_clipped")}
+                selected["session"] = session.isoformat()
+                first = first or selected
+                latest = selected
+                if not selected["vintage_start_possibly_clipped"]:
+                    first_uncensored = first_uncensored or selected
+        qs = sorted(delays)
+        lag = {k:qs[min(len(qs)-1,int((len(qs)-1)*p))] for k,p in [("p10",.1),("median",.5),("p90",.9)]} if qs else {}
+        results[symbol] = {"versions": len(raw["observations"]), "observations": len(ar.dates),
+                           "observations_revised_to_distinct_value": strictly_revised,
+                           "period_status": bins, "first_available": first,
+                           "first_available_not_left_censored": first_uncensored,
+                           "last_available": latest, "lag_days_excluding_left_censor": lag}
+    except (HTTPError, URLError) as exc:
+        results[symbol] = {"status": "source_error", "error_type": type(exc).__name__,
+                           "http_status": getattr(exc, "code", None)}
+    except (ValueError, KeyError, TypeError, ArithmeticError):
+        results[symbol] = {"status": "rejected_source_payload_or_intervals"}
+print(json.dumps({"as_of_start":start,"as_of_end":end,"market_first":sessions[0].isoformat(),
+                  "market_last":sessions[-1].isoformat(),"market_sessions":len(sessions),
+                  "series":results}, ensure_ascii=True, indent=2))
+if not any("observations" in row for row in results.values()):
+    raise SystemExit(2)
