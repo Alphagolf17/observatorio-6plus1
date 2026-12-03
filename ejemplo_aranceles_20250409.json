@@ -1,0 +1,43 @@
+{
+  "evento": {
+    "hora": "2025-04-09T13:18:00-04:00",
+    "clase": "anuncio_medida",
+    "fuente": "https://www.govinfo.gov/content/pkg/DCPD-202500452/pdf/DCPD-202500452.pdf"
+  },
+  "antes": {
+    "hora": "2025-04-08T16:00:00-04:00",
+    "valor": 4982.77,
+    "serie": "SP500",
+    "plaza": "Sesion EEUU",
+    "moneda": "USD",
+    "tipo": "cierre_diario",
+    "fuente": "https://fred.stlouisfed.org/data/SP500"
+  },
+  "despues": {
+    "hora": "2025-04-09T16:00:00-04:00",
+    "valor": 5456.9,
+    "serie": "SP500",
+    "plaza": "Sesion EEUU",
+    "moneda": "USD",
+    "tipo": "cierre_diario",
+    "fuente": "https://fred.stlouisfed.org/data/SP500"
+  },
+  "control_siguiente": {
+    "hora": "2025-04-10T16:00:00-04:00",
+    "valor": 5268.05,
+    "serie": "SP500",
+    "plaza": "Sesion EEUU",
+    "moneda": "USD",
+    "tipo": "cierre_diario",
+    "fuente": "https://fred.stlouisfed.org/data/SP500"
+  },
+  "anterior_ancla": {
+    "hora": "2025-04-02T16:00:00-04:00",
+    "valor": 5670.97,
+    "serie": "SP500",
+    "plaza": "Sesion EEUU",
+    "moneda": "USD",
+    "tipo": "cierre_diario",
+    "fuente": "https://fred.stlouisfed.org/data/SP500"
+  }
+}
