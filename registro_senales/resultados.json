@@ -446,5 +446,21 @@
     "smh_minus_spy_pp": -0.8101,
     "method": "cierre posterior al registro hasta cierre tras h sesiones",
     "limitations": "No equivale a operación ejecutable. Sin dividendos ni costes."
+  },
+  "2026-10-30_20": {
+    "signal_date": "2026-10-30",
+    "recorded_at_utc": "2026-11-02T12:18:18.512511+00:00",
+    "entry_date": "2026-11-03",
+    "evaluation_date": "2026-12-02",
+    "horizon_sessions": 20,
+    "returns_pct_unadjusted": {
+      "SPY": -2.0534,
+      "QQQ": -2.7755,
+      "SMH": -12.1693
+    },
+    "qqq_minus_spy_pp": -0.7221,
+    "smh_minus_spy_pp": -10.1159,
+    "method": "cierre posterior al registro hasta cierre tras h sesiones",
+    "limitations": "No equivale a operación ejecutable. Sin dividendos ni costes."
   }
 }
