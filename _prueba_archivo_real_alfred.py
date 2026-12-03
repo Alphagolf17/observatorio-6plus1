@@ -65,9 +65,22 @@ def short_diagnosis(symbol):
                            "states": Counter(arc.at(d, max_age=7)["status"] for d in days)})
         except (HTTPError, URLError) as exc:
             result.append({"start": lo, "end": hi, **safe_error(exc)})
-        except (ValueError, KeyError, TypeError, ArithmeticError):
-            result.append({"start": lo, "end": hi, "status": "rejected_source_payload_or_intervals"})
+        except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
+            result.append({"start": lo, "end": hi, "status": "rejected_source_payload_or_intervals", "validation_reason": validation_reason(exc)})
     return result
+
+def validation_reason(exc):
+    if not isinstance(exc, ValueError):
+        return type(exc).__name__
+    for prefix, code in (("Intervalo inválido", "interval_invalid"),
+                         ("Versiones superpuestas", "overlap"),
+                         ("Fecha no canónica", "date_format"),
+                         ("Valor no finito", "non_finite"),
+                         ("Respuesta paginada", "pagination"),
+                         ("Se necesita", "metadata")):
+        if str(exc).startswith(prefix):
+            return code
+    return "validation_unknown"
 
 def safe_error(exc):
     label = "not_classified"
@@ -92,7 +105,7 @@ def safe_error(exc):
             "http_status": getattr(exc, "code", None), "reason_class": label}
 
 results = {}
-for symbol in SERIES:
+for symbol in ("VIXCLS",):
     try:
         raw = retrieve(symbol)
         ar = Archive(raw)
