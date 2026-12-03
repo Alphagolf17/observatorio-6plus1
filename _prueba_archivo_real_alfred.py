@@ -73,12 +73,10 @@ def short_diagnosis(symbol):
                                           (obs > a, "observation_after_start")):
                     if condition:
                         issues[f"{reason}_{label}"] += 1
-            if issues:
-                result.append({"start": lo, "end": hi, "interval_issues": issues})
-                continue
-            arc = Archive(raw)
+            arc = Archive(raw, quarantine_future_observations=True)
             days = [d for d in sessions if lo < d.isoformat() <= hi]
             result.append({"start": lo, "end": hi, "observations": len(arc.dates),
+                           "quarantined": arc.quarantined_future_rows, "interval_issues": issues,
                            "states": Counter(arc.at(d, max_age=7)["status"] for d in days)})
         except (HTTPError, URLError) as exc:
             result.append({"start": lo, "end": hi, **safe_error(exc)})
@@ -163,5 +161,5 @@ for symbol in ("VIXCLS",):
 print(json.dumps({"as_of_start":start,"as_of_end":end,"market_first":sessions[0].isoformat(),
                   "market_last":sessions[-1].isoformat(),"market_sessions":len(sessions),
                   "series":results}, ensure_ascii=True, indent=2))
-if not any("observations" in row for row in results.values()):
+if not all("states" in w for row in results.values() for w in row.get("short_windows", [])):
     raise SystemExit(2)

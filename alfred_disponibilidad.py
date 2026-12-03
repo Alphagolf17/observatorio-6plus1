@@ -30,7 +30,7 @@ class Version:
 class Archive:
     """Intervalos de vigencia inclusivos, por fecha de observación."""
 
-    def __init__(self, response):
+    def __init__(self, response, *, quarantine_future_observations=False):
         if response["output_type"] != 1 or response.get("units", "lin") != "lin":
             raise ValueError("Se necesita ALFRED output_type=1 sin transformaciones")
         self.start = day(response["realtime_start"])
@@ -41,11 +41,17 @@ class Archive:
         if response["offset"] != 0 or response["count"] != len(observations):
             raise ValueError("Respuesta paginada o incompleta: reúne todas las páginas")
         groups = {}
+        self.quarantined_future_rows = 0
         for row in observations:
             observed = day(row["date"])
             start, end = day(row["realtime_start"]), day(row["realtime_end"])
-            if not (self.start <= start <= end <= self.end and observed <= start):
+            if not self.start <= start <= end <= self.end:
                 raise ValueError(f"Intervalo inválido para {observed}")
+            if observed > start:
+                if not quarantine_future_observations:
+                    raise ValueError(f"Observación posterior al inicio para {observed}")
+                self.quarantined_future_rows += 1
+                continue
             raw = row["value"]
             value = None if raw in (".", "", None) else str(raw)
             if value is not None and not Decimal(value).is_finite():
@@ -90,12 +96,13 @@ class Archive:
         return {"status": "unavailable", "cutoff": cutoff.isoformat()}
 
 
-def build(directory, sessions):
+def build(directory, sessions, *, quarantine_future_observations=False):
     archives = {}
     for symbol in SERIES:
         path = directory / f"{symbol}.json"
         if path.exists():
-            archives[symbol] = Archive(json.loads(path.read_text(encoding="utf-8")))
+            archives[symbol] = Archive(json.loads(path.read_text(encoding="utf-8")),
+                                       quarantine_future_observations=quarantine_future_observations)
     if not archives:
         raise ValueError("No hay archivos de series ALFRED")
     dates = [day(s) for s in sessions]
@@ -110,7 +117,9 @@ def build(directory, sessions):
         }})
     return {"schema_version": 1, "timezone": "America/New_York",
             "availability_rule": "previous_calendar_day_no_same_day_without_release_time",
-            "source": "ALFRED real-time periods (output_type=1)", "sessions": rows}
+            "source": "ALFRED real-time periods (output_type=1)",
+            "quarantined_future_rows": {k: a.quarantined_future_rows for k, a in archives.items()},
+            "sessions": rows}
 
 
 def main():
@@ -118,9 +127,12 @@ def main():
     parser.add_argument("archive_dir", type=Path)
     parser.add_argument("market_sessions_csv", type=Path, help="Sesiones de NY en columna date")
     parser.add_argument("result_json", type=Path)
+    parser.add_argument("--quarantine-future-observations", action="store_true",
+                        help="Descarta filas cuya observación sea posterior al inicio declarado.")
     args = parser.parse_args()
     with args.market_sessions_csv.open(newline="", encoding="utf-8-sig") as f:
-        out = build(args.archive_dir, [r["date"] for r in csv.DictReader(f)])
+        out = build(args.archive_dir, [r["date"] for r in csv.DictReader(f)],
+                    quarantine_future_observations=args.quarantine_future_observations)
     temp = args.result_json.with_suffix(args.result_json.suffix + ".tmp")
     temp.write_text(json.dumps(out, ensure_ascii=False) + "\n", encoding="utf-8")
     temp.replace(args.result_json)
