@@ -138,6 +138,7 @@ def market(symbol, key):
 def fred(series_id, key):
     data = fetch('https://api.stlouisfed.org/fred/series/observations', {
         'series_id': series_id, 'api_key': key, 'file_type': 'json', 'observation_start': '2016-01-01'})
+    retrieved_at = datetime.now(timezone.utc).isoformat()
     if 'observations' not in data:
         raise ValueError(f'FRED sin observaciones: {str(data.get("error_message", "respuesta inválida"))[:180]}')
     rows = []
@@ -147,7 +148,7 @@ def fred(series_id, key):
         datetime.strptime(v['date'], '%Y-%m-%d')
         float(v['value'])
         rows.append({'date': v['date'], 'value': v['value'], 'series': series_id,
-                     'source': 'FRED', 'retrieved_at_utc': STAMP})
+                     'source': 'FRED', 'retrieved_at_utc': retrieved_at})
     rows.sort(key=lambda r: r['date'])
     if not rows:
         raise ValueError('Serie FRED sin observaciones válidas')
