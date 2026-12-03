@@ -48,6 +48,49 @@ def retrieve(symbol):
             raise ValueError("incomplete or overlapping pages")
     raise ValueError("pagination limit")
 
+def short_diagnosis(symbol):
+    windows = (("2016-01-01", "2016-03-31"), ("2020-03-01", "2020-05-31"),
+               ("2024-01-01", "2024-03-31"), ("2026-09-01", "2026-11-30"))
+    result = []
+    for lo, hi in windows:
+        params = dict(series_id=symbol, api_key=key, file_type="json", units="lin",
+                      output_type=1, realtime_start=lo, realtime_end=hi,
+                      observation_start=lo, observation_end=hi, limit=10000)
+        try:
+            with urlopen(Request(endpoint + "?" + urlencode(params)), timeout=25) as f:
+                raw = json.load(f)
+            arc = Archive(raw)
+            days = [d for d in sessions if lo < d.isoformat() <= hi]
+            result.append({"start": lo, "end": hi, "observations": len(arc.dates),
+                           "states": Counter(arc.at(d, max_age=7)["status"] for d in days)})
+        except (HTTPError, URLError) as exc:
+            result.append({"start": lo, "end": hi, **safe_error(exc)})
+        except (ValueError, KeyError, TypeError, ArithmeticError):
+            result.append({"start": lo, "end": hi, "status": "rejected_source_payload_or_intervals"})
+    return result
+
+def safe_error(exc):
+    label = "not_classified"
+    if isinstance(exc, HTTPError):
+        try:
+            msg = json.loads(exc.read(4096)).get("error_message", "").lower()
+        except (ValueError, TypeError, AttributeError):
+            msg = ""
+        if "realtime" in msg and any(s in msg for s in ("limit", "maximum", "range", "too many", "timespan", "exceed")):
+            label = "real_time_range_or_limit"
+        elif "too many" in msg or "exceed" in msg or "maximum" in msg:
+            label = "provider_limit"
+        elif "no vintage" in msg or "does not exist" in msg or "not available" in msg:
+            label = "archive_not_available_for_request"
+        elif "api_key" in msg or "api key" in msg:
+            label = "api_authentication"
+        elif "observation" in msg and ("date" in msg or "range" in msg):
+            label = "observation_range"
+        elif "invalid" in msg or "parameter" in msg:
+            label = "request_parameter"
+    return {"status": "source_error", "error_type": type(exc).__name__,
+            "http_status": getattr(exc, "code", None), "reason_class": label}
+
 results = {}
 for symbol in SERIES:
     try:
@@ -82,8 +125,9 @@ for symbol in SERIES:
                            "first_available_not_left_censored": first_uncensored,
                            "last_available": latest, "lag_days_excluding_left_censor": lag}
     except (HTTPError, URLError) as exc:
-        results[symbol] = {"status": "source_error", "error_type": type(exc).__name__,
-                           "http_status": getattr(exc, "code", None)}
+        results[symbol] = safe_error(exc)
+        if getattr(exc, "code", None) == 400:
+            results[symbol]["short_windows"] = short_diagnosis(symbol)
     except (ValueError, KeyError, TypeError, ArithmeticError):
         results[symbol] = {"status": "rejected_source_payload_or_intervals"}
 print(json.dumps({"as_of_start":start,"as_of_end":end,"market_first":sessions[0].isoformat(),
