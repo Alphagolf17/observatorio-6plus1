@@ -1,0 +1,35 @@
+{
+  "evento": {
+    "clase": "anuncio_medida",
+    "hora": "2025-05-08T10:48:00-04:00",
+    "fuente": "https://www.govinfo.gov/content/pkg/DCPD-202500573/html/DCPD-202500573.htm",
+    "nota_horaria": "Comienzo de la comparecencia. Hubo un anuncio previo en redes."
+  },
+  "antes": {
+    "serie": "SP500",
+    "plaza": "S&P DJI / sesión regular EE.UU.",
+    "moneda": "USD",
+    "tipo": "cierre_diario",
+    "hora": "2025-05-07T16:00:00-04:00",
+    "valor": 5631.28,
+    "fuente": "https://fred.stlouisfed.org/data/SP500"
+  },
+  "despues": {
+    "serie": "SP500",
+    "plaza": "S&P DJI / sesión regular EE.UU.",
+    "moneda": "USD",
+    "tipo": "cierre_diario",
+    "hora": "2025-05-08T16:00:00-04:00",
+    "valor": 5663.94,
+    "fuente": "https://fred.stlouisfed.org/data/SP500"
+  },
+  "control_siguiente": {
+    "serie": "SP500",
+    "plaza": "S&P DJI / sesión regular EE.UU.",
+    "moneda": "USD",
+    "tipo": "cierre_diario",
+    "hora": "2025-05-09T16:00:00-04:00",
+    "valor": 5659.91,
+    "fuente": "https://fred.stlouisfed.org/data/SP500"
+  }
+}

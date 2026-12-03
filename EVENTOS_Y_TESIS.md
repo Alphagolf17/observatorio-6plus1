@@ -16,3 +16,22 @@ python -m unittest -v test_estudio_eventos
 ```
 
 El cálculo exige que el evento quede entre las marcas, valida la comparabilidad y devuelve el tramo previo y la persistencia solo si hay referencias. Su resultado es una comparación descriptiva y no genera órdenes, ingesta en vivo ni cambios al informe publicado.
+
+## Contrastes: reacción general moderada o concentrada en un sector
+
+Estas son comparaciones exploratorias, no una muestra representativa. «Primer cierre» significa el primer cierre de la sesión regular después de la referencia horaria indicada; no mide una reacción intradía. Las tres observaciones usan [cierres diarios del S&P 500](https://fred.stlouisfed.org/data/SP500).
+
+| Evento | Referencia y alcance | Primer cierre | Siguiente sesión |
+| --- | --- | ---: | ---: |
+| 8 mayo 2025: acuerdo marco EE. UU.–Reino Unido | [Conferencia a las 10:48 de Nueva York](https://www.govinfo.gov/content/pkg/DCPD-202500573/html/DCPD-202500573.htm), con [adelanto previo](https://www.presidency.ucsb.edu/documents/pool-reports-may-8-2025) y comentarios simultáneos sobre China; [implementación posterior](https://www.ons.gov.uk/economy/nationalaccounts/balanceofpayments/bulletins/uktrade/may2025). | +0,58% | −0,07% |
+| 30 mayo 2025: arancel al acero del 25% al 50% | [Discurso iniciado a las 17:40 de Nueva York](https://www.govinfo.gov/content/pkg/DCPD-202500649/html/DCPD-202500649.htm), después del cierre del viernes; el primer cierre es el del lunes 2 de junio. [Firma el 3 y entrada en vigor el 4](https://www.whitehouse.gov/fact-sheets/2025/06/fact-sheet-president-donald-j-trump-increases-section-232-tariffs-on-steel-and-aluminum/). | +0,41% | +0,58% |
+| 7 agosto 2025: activos alternativos en planes 401(k) | [Fecha de la orden](https://www.govinfo.gov/content/pkg/DCPD-202500834/html/DCPD-202500834.htm), sin hora de firma verificada; el resultado es **variación del día**, no primer cierre después de la firma. [Otros aranceles entraron en vigor el mismo día](https://apnews.com/article/29c11e9dc5119afb28cdcd098bb43c3e). La orden pide revisar normas, no implica compras inmediatas. | −0,08% del día | +0,78% |
+
+En el caso del acero, [Cleveland-Cliffs cerró alrededor de un 23% arriba el lunes](https://finance.yahoo.com/video/p-closes-higher-trade-hopes-224700721.html): un índice estable o con cambios moderados no sustituye el seguimiento del sector directamente expuesto. No extrapolar un solo valor al sector entero ni atribuir al anuncio todos los movimientos del día.
+
+```sh
+python estudio_eventos.py ejemplo_acuerdo_reino_unido_20250508.json
+python estudio_eventos.py ejemplo_arancel_acero_20250530.json
+```
+
+Para ampliar la muestra sin seleccionar por resultado, fijar por adelantado la fuente oficial, el período y los criterios de inclusión; conservar observaciones con reacción pequeña o datos insuficientes. No dar una hora artificial al caso 401(k) para hacerlo compatible con el código.
