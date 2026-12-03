@@ -13,6 +13,7 @@ HISTORY = Path("historico_multiactivo")
 OUT = Path("output")
 
 MIN_COVERAGE = 15
+MIN_COMMON_PERCENT = 80
 PERSISTENCE_DAYS = 3
 LEADERS = 5
 LAGGARDS = 5
@@ -91,6 +92,45 @@ def ranking(snapshot):
     }
 
 
+def common_ranks(snapshot, symbols):
+    """Empates de rendimiento comparten puesto; el siguiente conserva su ordinal."""
+    ordered = sorted(
+        ((float(snapshot[s]["relative_vs_spy_pp"]["20"]), s) for s in symbols),
+        key=lambda pair: (-pair[0], pair[1]),
+    )
+    ranks = {}
+    previous_score = None
+    rank = None
+    for ordinal, (score, symbol) in enumerate(ordered, 1):
+        if score != previous_score:
+            rank = ordinal
+        ranks[symbol] = rank
+        previous_score = score
+    return ranks
+
+
+def compare_snapshots(current, previous):
+    current_symbols = set(current)
+    previous_symbols = set(previous or {})
+    comparable = current_symbols & previous_symbols
+    union = current_symbols | previous_symbols
+    enough = (len(comparable) >= MIN_COVERAGE
+              and 100 * len(comparable) >= MIN_COMMON_PERCENT * len(union))
+    status = ("insufficient_history" if previous is None else
+              "available" if enough else "insufficient_common_coverage")
+    return {
+        "status": status,
+        "common_count": len(comparable),
+        "union_count": len(union),
+        "minimum_common_count": MIN_COVERAGE,
+        "minimum_common_percent_of_union": MIN_COMMON_PERCENT,
+        "added_symbols": sorted(current_symbols - previous_symbols) if previous is not None else [],
+        "missing_symbols": sorted(previous_symbols - current_symbols),
+    }, (common_ranks(current, comparable) if enough else {}), (
+        common_ranks(previous, comparable) if enough else {}
+    )
+
+
 def classify(asset):
     rel = asset["relative_vs_spy_pp"]
 
@@ -139,15 +179,18 @@ def main():
         ranking(previous) if previous else {}
     )
 
+    comparison, common_current, common_previous = compare_snapshots(latest, previous)
     results = []
 
     for symbol, asset in latest.items():
         current_rank = current_ranks[symbol]
         previous_rank = previous_ranks.get(symbol)
 
+        common_rank = common_current.get(symbol)
+        previous_common_rank = common_previous.get(symbol)
         rank_change = (
-            previous_rank - current_rank
-            if previous_rank is not None
+            previous_common_rank - common_rank
+            if common_rank is not None
             else None
         )
 
@@ -189,6 +232,8 @@ def main():
             "rank_20": current_rank,
             "previous_rank_20": previous_rank,
             "rank_change": rank_change,
+            "rank_20_common": common_rank,
+            "previous_rank_20_common": previous_common_rank,
             "relative_5_pp":
                 asset["relative_vs_spy_pp"]["5"],
             "relative_20_pp":
@@ -209,7 +254,7 @@ def main():
 
     results.sort(key=lambda a: a["rank_20"])
 
-    enough_for_changes = len(dates) >= 2
+    enough_for_changes = comparison["status"] == "available"
     enough_for_persistence = (
         len(dates) >= PERSISTENCE_DAYS
     )
@@ -221,11 +266,9 @@ def main():
         "reference_close_date": latest_date,
         "previous_close_date": previous_date,
         "snapshots_available": len(dates),
-        "comparison_status": (
-            "available"
-            if enough_for_changes
-            else "insufficient_history"
-        ),
+        "comparison_status": comparison["status"],
+        "rank_comparison": comparison,
+        "persistence_basis": "successive_available_snapshots_not_exchange_sessions",
         "persistence_status": (
             "available"
             if enough_for_persistence
@@ -235,7 +278,9 @@ def main():
         "laggards": results[-LAGGARDS:],
         "assets": results,
         "limitations": [
-            "Los cambios de ranking requieren dos fotografias.",
+            "Los puestos absolutos describen cada foto; los cambios se calculan sobre activos comunes.",
+            "Se exigen al menos 15 activos comunes y un 80% de la unión de ambas fotos.",
+            "Los empates en el ranking comparable comparten puesto.",
             "La persistencia requiere al menos tres fotografias.",
             "Las observaciones no necesariamente son consecutivas en calendario bursatil.",
             "Persistencia significa signo relativo repetido, no rentabilidad futura.",
@@ -256,7 +301,12 @@ def main():
         f"Ultimo cierre: {latest_date}",
         f"Fotografias disponibles: {len(dates)}",
         "",
-        "| Activo | Puesto | Cambio | Relativo 20d | Estado |",
+        f"Comparación: {comparison['common_count']} de {comparison['union_count']} activos en común.",
+        f"Altas en la foto: {', '.join(comparison['added_symbols']) or 'ninguna'}; "
+        f"ausentes frente a la anterior: {', '.join(comparison['missing_symbols']) or 'ninguno'}.",
+        "Persistencia: fotografías disponibles seguidas, no necesariamente sesiones bursátiles consecutivas.",
+        "",
+        "| Activo | Puesto del día | Cambio entre comunes | Relativo 20d | Estado |",
         "|---|---:|---:|---:|---|",
     ]
 
@@ -278,7 +328,7 @@ def main():
     if not enough_for_changes:
         lines.extend([
             "",
-            "Cambios de ranking: datos insuficientes.",
+            "Cambios de ranking: no hay dos fotografías comparables.",
         ])
 
     if not enough_for_persistence:
