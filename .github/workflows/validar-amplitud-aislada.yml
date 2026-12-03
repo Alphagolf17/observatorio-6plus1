@@ -1,0 +1,42 @@
+name: Validar amplitud aislada
+on:
+  push:
+    branches: [validacion/amplitud-etf-20261204]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q
+      - name: Ejecutar radar con cierre común fijo y fuente viva
+        run: |
+          mkdir -p output
+          printf '%s\n' '{"market_data":{"SPY":{"date":"2026-12-02"},"QQQ":{"date":"2026-12-02"},"SMH":{"date":"2026-12-02"}}}' > output/radar_6plus1.json
+          python radar_multiactivo.py
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path("output/radar_multiactivo.json")
+          report = json.loads(p.read_text())
+          assert report["coverage"]["expected"] == 20
+          assert all(a["symbol"] not in ("RSP","SOXX") for a in report["assets"])
+          extra = report["supplemental_etf_breadth"]
+          assert len(extra["pairs"]) == 3
+          assert all(w["status"] == "available" for v in extra["pairs"].values() for w in v["windows"].values()), extra
+          Path(os.environ["RUNNER_TEMP"],"amplitud.json").write_text(json.dumps({
+              "original_coverage": report["coverage"], "supplement": extra,
+          }))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amplitud-resumen
+          path: ${{ runner.temp }}/amplitud.json
+          if-no-files-found: error
+          retention-days: 7

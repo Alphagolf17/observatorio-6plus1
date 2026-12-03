@@ -1,0 +1,7 @@
+# Referencias complementarias de participación y chips
+
+El radar añade RSP/SPY, SOXX/SPY y SOXX/SMH fuera del ranking de 20 activos. RSP equiponderado frente a SPY ponderado por capitalización aproxima si la subida está repartida; no mide cuántas acciones suben ni flujos. SOXX aporta una segunda referencia de chips y SOXX/SMH muestra cuánto discrepan ambos ETF. La salida informa diferencias de rentabilidades porcentuales en puntos porcentuales, no ratios de precio ni señales de compra.
+
+Cada ventana usa los mismos cierres esperados de EE. UU. para los instrumentos y SPY, 5/20/60 sesiones excluyendo festivos; no se rellena un dato ausente ni se retrocede para conseguir 60 observaciones. Calendario acotado al que versiona el Observatorio y contrastado con [NYSE](https://www.nyse.com/trade/hours-calendars) y [Nasdaq (2026)](https://www.nasdaq.com/market-activity/stock-market-holiday-schedule). La prueba reproducible comprueba también el festivo del 1 de enero de 2027. Fuente: Yahoo Finance, cierres ajustados en USD, sin inferir su momento de publicación. Un control de continuidad cerca del split SOXX 3:1 del 05/11/2026 bloquea saltos mecánicos en las ventanas afectadas; no sustituye una auditoría general de acciones corporativas. Los cierres ajustados del 04/11 y 05/11 aparecen concordantes (150,14 y 131,90) en Yahoo y [Morningstar](https://www.morningstar.com/etfs/xnas/soxx/historical-data); no es un contraste del NAV.
+
+Una descarga suplementaria fallida genera un aviso separado y no bloquea la cobertura original. El componente no modifica el semáforo.
