@@ -1,0 +1,194 @@
+"""Puerta de integridad para un ZIP candidato del Observatorio; solo lectura."""
+import argparse
+import csv
+import json
+from datetime import date, datetime
+from math import isclose, isfinite
+from pathlib import PurePosixPath
+from zipfile import BadZipFile, ZipFile
+from zoneinfo import ZoneInfo
+from zlib import error as ZlibError
+
+MARKETS = ("SPY", "QQQ", "SMH", "ASML", "AVGO")
+MACRO = ("WALCL", "WTREGEN", "RRPONTSYD", "DGS10", "DFII10",
+         "BAMLH0A0HYM2", "VIXCLS", "DTWEXBGS")
+BASIS = "Yahoo Finance auto_adjust=True"
+LIMIT_BYTES = 100_000_000
+
+
+class InvalidBundle(ValueError):
+    """El ZIP no es candidato a producción."""
+
+
+def need(value, message):
+    if not value:
+        raise InvalidBundle(message)
+
+
+def day(value):
+    parsed = date.fromisoformat(value)
+    need(parsed.isoformat() == value, f"Fecha no canónica: {value}")
+    return parsed
+
+
+def utc(value):
+    parsed = datetime.fromisoformat(value)
+    need(parsed.utcoffset() is not None, "Marca temporal sin zona")
+    return parsed
+
+
+def number(value):
+    need(not isinstance(value, bool), "Valor numérico booleano")
+    n = float(value)
+    need(isfinite(n), "Valor numérico no finito")
+    return n
+
+
+def unique_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        need(key not in result, f"Clave JSON duplicada: {key}")
+        result[key] = value
+    return result
+
+
+def document(z, name):
+    return json.loads(z.read(name), object_pairs_hook=unique_keys, parse_constant=number)
+
+
+def members(z):
+    infos = z.infolist()
+    names = {i.filename for i in infos}
+    need(len(names) == len(infos), "Rutas ZIP duplicadas")
+    need(sum(i.file_size for i in infos) <= LIMIT_BYTES, "ZIP supera límite descomprimido")
+    for n in names:
+        p = PurePosixPath(n)
+        need(not p.is_absolute() and ".." not in p.parts and "\\" not in n, "Ruta ZIP no segura")
+    need(z.testzip() is None, "CRC ZIP incorrecto")
+    return names
+
+
+def csv_rows(z, name, ident, is_market):
+    rows = list(csv.DictReader(z.read(name).decode("utf-8").splitlines()))
+    need(rows, f"CSV vacío: {name}")
+    last = None
+    for row in rows:
+        current = day(row["date"])
+        need(last is None or current > last, f"Fechas duplicadas o desordenadas: {name}")
+        need(row["symbol" if is_market else "series"] == ident, f"Serie incorrecta: {name}")
+        need(row["source"] == ("Alpha Vantage" if is_market else "FRED"), f"Fuente inesperada: {name}")
+        if is_market:
+            o, h, low, c, volume = (number(row[k]) for k in ("open","high","low","close","volume"))
+            need(0 < low <= min(o, c) <= max(o, c) <= h and volume >= 0, f"OHLCV inválido: {name}")
+        else:
+            number(row["value"])
+        last = current
+    return len(rows), rows[-1]
+
+
+def verify(zippath, expected_day, expected_assets=20):
+    """Requiere fecha esperada verificable por calendario; falla de forma cerrada."""
+    date_expected = day(expected_day)
+    try:
+        with ZipFile(zippath) as z:
+            names = members(z)
+            root = "output/"
+            report = document(z, f"{root}report.json")
+            need(report.get("complete") is True, "Colector incompleto")
+            for symbol in MARKETS:
+                need(report["markets"][symbol]["last_date"] == expected_day,
+                     f"Cierre no coincide con sesión esperada: {symbol}")
+            summaries = ("radar_6plus1", "radar_multiactivo",
+                         "analisis_rotacion", "diagnostico_mercado", "registro_senales_resumen")
+            required = {f"{root}{name}.json" for name in summaries}
+            required |= {f"{root}market_{s}.csv" for s in MARKETS}
+            required |= {f"{root}fred_{s}.csv" for s in MACRO}
+            required |= {f"historico/market_{s}.csv" for s in MARKETS}
+            required |= {f"registro_senales/senal_{expected_day}.json"}
+            need(required <= names, "Miembros ausentes: " + ", ".join(sorted(required - names)))
+            radar, multi, rotation, diagnosis, signals = (
+                document(z, f"{root}{name}.json") for name in summaries
+            )
+            collected = utc(report["collected_at_utc"])
+            manifest = report["series_manifest"]
+            need(manifest["schema_version"] == 1, "Esquema de manifiesto no reconocido")
+            ref = day(manifest["reference_date"])
+            need(manifest["reference_timezone"] == "America/New_York", "Zona del manifiesto inesperada")
+            need(ref == collected.astimezone(ZoneInfo("America/New_York")).date()
+                 and ref >= date_expected, "Fecha del manifiesto incompatible con captura")
+            series = {row["id"]: row for row in manifest["series"]}
+            need(len(manifest["series"]) == len(series) == 13 and set(series) == set(MARKETS + MACRO),
+                 "Manifiesto: series faltantes o duplicadas")
+            for grp, ids in (("markets", MARKETS), ("macro", MACRO)):
+                market = grp == "markets"
+                need(set(report[grp]) == set(ids), f"Conjunto incorrecto de series: {grp}")
+                for ident in ids:
+                    value, entry = report[grp][ident], series[ident]
+                    dt = day(value["last_date"])
+                    need(entry["group"] == grp and entry["last_observation_date"] == value["last_date"]
+                         and utc(entry["collected_at_utc"]) == collected
+                         and entry["source"] == ("Alpha Vantage" if market else "FRED")
+                         and entry["observations"] == value["observations"],
+                         f"Manifiesto no concuerda con resumen: {ident}")
+                    age = (ref - dt).days
+                    need(entry["observation_age_calendar_days"] == age and age >= 0,
+                         f"Antigüedad anómala: {ident}")
+                    status = "review_age" if age > entry["review_after_calendar_days"] else "within_review_window"
+                    need(entry["status"] == status, f"Estado de cobertura incoherente: {ident}")
+                    kind = "market" if market else "fred"
+                    length, last = csv_rows(z, f"{root}{kind}_{ident}.csv", ident, market)
+                    need(length == value["observations"] and last["date"] == value["last_date"],
+                         f"CSV no concuerda con resumen: {ident}")
+                    need(isclose(number(last["close" if market else "value"]),
+                                 number(value["last_close" if market else "last_value"]),
+                                 rel_tol=1e-10, abs_tol=1e-10), f"Último valor no concuerda: {ident}")
+                    if market:
+                        _, hl = csv_rows(z, f"historico/market_{ident}.csv", ident, True)
+                        need(hl["date"] == expected_day and
+                             isclose(number(hl["close"]), number(last["close"]), rel_tol=1e-10),
+                             f"Histórico no concuerda con cierre: {ident}")
+            need(radar["technical_common_last_date"] == expected_day and
+                 all(radar["market_data"][s]["date"] == expected_day for s in MARKETS),
+                 "Radar principal desalineado")
+            for name, output in (("multiactivo", multi), ("rotación", rotation), ("diagnóstico", diagnosis)):
+                need(output["reference_close_date"] == expected_day, f"Fecha incorrecta de {name}")
+            need(multi["price_basis"] == BASIS and multi["benchmark"] == "SPY", "Base de precios multiactivo inesperada")
+            coverage = multi["coverage"]
+            ids = [row["symbol"] for row in multi["assets"]]
+            need(len(set(ids)) == len(ids) == coverage["valid"] == coverage["expected"] == expected_assets,
+                 "Cobertura multiactivo incompleta o duplicada")
+            diag = diagnosis["multi_asset_coverage"]
+            need(diag["valid"] == diag["expected"] == expected_assets and diag["status"] == "complete",
+                 "Diagnóstico contradice cobertura")
+            ranks = rotation["rank_comparison"]
+            need(rotation["comparison_status"] == ranks["status"] == "available"
+                 and day(rotation["previous_close_date"]) < date_expected
+                 and 15 <= ranks["common_count"] <= len(ids) <= ranks["union_count"]
+                 and 5 * ranks["common_count"] >= 4 * ranks["union_count"]
+                 and set(ids) == {row["symbol"] for row in rotation["assets"]}
+                 and len(rotation["assets"]) == len(ids), "Rotación no comparable")
+            snap = document(z, f"registro_senales/senal_{expected_day}.json")
+            need(signals["latest_signal_date"] == snap["signal_date"] == expected_day,
+                 "Registro de señales no corresponde al cierre")
+            return {"status": "verified_candidate", "session": expected_day,
+                    "series": len(series), "covered_assets": len(ids)}
+    except InvalidBundle:
+        raise
+    except (OSError, KeyError, TypeError, ValueError, BadZipFile, RuntimeError, ZlibError) as err:
+        raise InvalidBundle(f"Artefacto ilegible o inconsistente: {err}") from err
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("zip", help="Archivo candidato; no se extrae ni se ejecuta")
+    parser.add_argument("--sesion-esperada", required=True, help="YYYY-MM-DD, cierre NY corroborado")
+    parser.add_argument("--activos", type=int, default=20)
+    args = parser.parse_args()
+    try:
+        print(json.dumps(verify(args.zip, args.sesion_esperada, args.activos), ensure_ascii=False))
+    except (InvalidBundle, ValueError) as err:
+        parser.exit(2, f"ZIP NO VÁLIDO: {err}\n")
+
+
+if __name__ == "__main__":
+    main()

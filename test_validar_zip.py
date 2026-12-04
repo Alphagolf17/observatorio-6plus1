@@ -1,0 +1,147 @@
+import json
+import tempfile
+import unittest
+import warnings
+from pathlib import Path
+from zipfile import ZipFile
+
+from validar_zip import BASIS, MACRO, MARKETS, InvalidBundle, verify
+
+
+SESSION = "2026-12-03"
+PREV = "2026-12-02"
+STAMP = "2026-12-04T00:37:00+00:00"
+
+
+def sample():
+    report = {"complete": True, "collected_at_utc": STAMP, "markets": {}, "macro": {}}
+    manifest = {"schema_version": 1, "reference_date": SESSION,
+                "reference_timezone": "America/New_York", "series": []}
+    report["series_manifest"] = manifest
+    assets = [{"symbol": f"TEST{i:02d}"} for i in range(20)]
+    results = {
+        "output/report.json": report,
+        "output/radar_6plus1.json": {"technical_common_last_date": SESSION,
+                                   "market_data": {s: {"date": SESSION} for s in MARKETS}},
+        "output/radar_multiactivo.json": {"reference_close_date": SESSION, "assets": assets,
+            "price_basis": BASIS, "benchmark": "SPY", "coverage": {"expected": 20, "valid": 20}},
+        "output/analisis_rotacion.json": {"reference_close_date": SESSION, "assets": assets,
+            "previous_close_date": PREV, "comparison_status": "available",
+            "rank_comparison": {"status": "available", "common_count": 20, "union_count": 20}},
+        "output/diagnostico_mercado.json": {"reference_close_date": SESSION,
+            "multi_asset_coverage": {"expected": 20, "valid": 20, "status": "complete"}},
+        "output/registro_senales_resumen.json": {"latest_signal_date": SESSION},
+        f"registro_senales/senal_{SESSION}.json": {"signal_date": SESSION},
+    }
+    for group, ids in (("markets", MARKETS), ("macro", MACRO)):
+        for id in ids:
+            market = group == "markets"
+            obs = SESSION if market else PREV
+            source = "Alpha Vantage" if market else "FRED"
+            value = {"last_date": obs, "observations": 1}
+            value["last_close" if market else "last_value"] = 100 if market else 7
+            report[group][id] = value
+            manifest["series"].append({
+                "id": id, "group": group, "last_observation_date": obs,
+                "collected_at_utc": STAMP, "source": source, "observations": 1,
+                "observation_age_calendar_days": 0 if market else 1,
+                "review_after_calendar_days": 5, "status": "within_review_window"})
+            if market:
+                csv = "date,open,high,low,close,volume,symbol,source\n"
+                csv += f"{obs},99,104,97,100,10,{id},{source}\n"
+                results[f"output/market_{id}.csv"] = csv
+                results[f"historico/market_{id}.csv"] = csv
+            else:
+                results[f"output/fred_{id}.csv"] = f"date,value,series,source\n{obs},7,{id},{source}\n"
+    return results
+
+
+class ZipTests(unittest.TestCase):
+    def run_bundle(self, transform=lambda p: None, duplicate=False):
+        files = sample()
+        transform(files)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "bundle.zip"
+            with ZipFile(p, "w") as z:
+                for k, v in files.items():
+                    z.writestr(k, v if isinstance(v, str) else json.dumps(v))
+                if duplicate:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore")
+                        z.writestr("output/report.json", "{}")
+            return verify(p, SESSION)
+
+    def test_complete_candidate(self):
+        self.assertEqual(self.run_bundle(), {"status": "verified_candidate", "session": SESSION,
+                                             "series": 13, "covered_assets": 20})
+
+    def test_smh_stale_even_if_report_says_complete(self):
+        def stale(f):
+            r = f["output/report.json"]
+            r["markets"]["SMH"]["last_date"] = PREV
+            for row in r["series_manifest"]["series"]:
+                if row["id"] == "SMH":
+                    row.update(last_observation_date=PREV, observation_age_calendar_days=1)
+        with self.assertRaisesRegex(InvalidBundle, "sesión esperada: SMH"):
+            self.run_bundle(stale)
+
+    def test_no_multi_after_spy_failure(self):
+        with self.assertRaisesRegex(InvalidBundle, "Miembros ausentes: .*radar_multiactivo"):
+            self.run_bundle(lambda f: f.pop("output/radar_multiactivo.json"))
+
+    def test_stale_multiactive(self):
+        with self.assertRaisesRegex(InvalidBundle, "Fecha incorrecta de multiactivo"):
+            self.run_bundle(lambda f: f["output/radar_multiactivo.json"].update(reference_close_date=PREV))
+
+    def test_noncomparable_rotation(self):
+        with self.assertRaisesRegex(InvalidBundle, "Rotación no comparable"):
+            self.run_bundle(lambda f: f["output/analisis_rotacion.json"]["rank_comparison"].update(common_count=14))
+
+    def test_wrong_basis(self):
+        with self.assertRaisesRegex(InvalidBundle, "Base de precios"):
+            self.run_bundle(lambda f: f["output/radar_multiactivo.json"].update(price_basis="unadjusted"))
+
+    def test_legacy_is_not_new_production(self):
+        with self.assertRaisesRegex(InvalidBundle, "series_manifest"):
+            self.run_bundle(lambda f: f["output/report.json"].pop("series_manifest"))
+
+    def test_bad_csv(self):
+        for old, new, marker in [(",100,", ",nan,", "no finito"), (",104,", ",98,", "OHLCV inválido")]:
+            with self.subTest(marker=marker), self.assertRaisesRegex(InvalidBundle, marker):
+                self.run_bundle(lambda f: f.update({"output/market_SPY.csv":
+                    f["output/market_SPY.csv"].replace(old, new)}))
+
+    def test_bad_history(self):
+        with self.assertRaisesRegex(InvalidBundle, "Histórico no concuerda"):
+            self.run_bundle(lambda f: f.update({"historico/market_SPY.csv":
+                f["historico/market_SPY.csv"].replace(SESSION, PREV)}))
+
+    def test_duplicate_members_and_series(self):
+        with self.assertRaisesRegex(InvalidBundle, "Rutas ZIP duplicadas"):
+            self.run_bundle(duplicate=True)
+        with self.assertRaisesRegex(InvalidBundle, "series faltantes o duplicadas"):
+            self.run_bundle(lambda f: f["output/report.json"]["series_manifest"]["series"].append(
+                f["output/report.json"]["series_manifest"]["series"][0]))
+
+    def test_review_age_for_macro_is_not_always_invalid(self):
+        def old_macro(f):
+            r = f["output/report.json"]
+            target = "2026-11-25"
+            r["macro"]["WALCL"]["last_date"] = target
+            for row in r["series_manifest"]["series"]:
+                if row["id"] == "WALCL":
+                    row.update(last_observation_date=target, observation_age_calendar_days=8,
+                               status="review_age")
+            f["output/fred_WALCL.csv"] = f"date,value,series,source\n{target},7,WALCL,FRED\n"
+        self.assertEqual(self.run_bundle(old_macro)["status"], "verified_candidate")
+
+    def test_path_escape_without_extraction(self):
+        with self.assertRaisesRegex(InvalidBundle, "Ruta ZIP no segura"):
+            self.run_bundle(lambda f: f.update({"../part.json": "{}"}))
+
+    def test_corrupt_zip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "broken.zip"
+            p.write_bytes(b"not a zip")
+            with self.assertRaises(InvalidBundle):
+                verify(p, SESSION)
