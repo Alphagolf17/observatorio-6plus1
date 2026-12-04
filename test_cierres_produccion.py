@@ -1,0 +1,86 @@
+from datetime import date, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+import csv
+import json
+
+import pandas as pd
+
+import collector
+import radar_multiactivo as radar
+
+
+class TestCierresProduccion(TestCase):
+    def setUp(self):
+        self.ref = date(2026, 12, 3)
+        self.now = datetime.fromisoformat('2026-12-04T02:10:00+00:00')
+
+    def test_collector_rejects_provisional_future_row(self):
+        dates = pd.bdate_range(end='2026-12-04', periods=30)
+        val = {"1. open": "10", "2. high": "12", "3. low": "9",
+               "4. close": "11", "5. volume": "100"}
+        fixture = {"Time Series (Daily)": {str(d.date()): val for d in dates}}
+        with TemporaryDirectory() as tmp, patch.dict(collector.SUMMARY, {'markets': {}}), \
+             patch.object(collector, 'OUT', Path(tmp)), patch.object(collector, 'fetch', return_value=fixture):
+            collector.market('SPY', 'test', self.ref)
+            with (Path(tmp)/'market_SPY.csv').open() as fp:
+                self.assertEqual(list(csv.DictReader(fp))[-1]['date'], '2026-12-03')
+
+    def simulate(self, arrives):
+        calls = []
+        def market(sym, key, expected):
+            self.assertEqual(expected, self.ref)
+            previous = '2026-12-02' if sym == 'SMH' and (not arrives or sym not in calls) else '2026-12-03'
+            calls.append(sym)
+            collector.SUMMARY['markets'][sym] = {'last_date': previous, 'observations': 100}
+        def macro(sym, key):
+            collector.SUMMARY['macro'][sym] = {'last_date': '2026-12-02', 'observations': 501}
+        with TemporaryDirectory() as tmp, patch.object(collector, 'OUT', Path(tmp)), \
+             patch.object(collector, 'market', side_effect=market), patch.object(collector, 'fred', side_effect=macro), \
+             patch.object(collector.time, 'sleep'), patch.dict(collector.os.environ,
+                {'ALPHAVANTAGE_API_KEY': 'dummy-a', 'FRED_API_KEY': 'dummy-f'}), \
+             patch.object(collector, 'datetime', wraps=datetime) as clk:
+            clk.now.return_value = self.now
+            code = collector.main()
+            data = json.loads((Path(tmp)/'report.json').read_text())
+        self.assertEqual(calls, ['SPY','QQQ','SMH','ASML','AVGO','SMH'])
+        return code, data
+
+    def test_alpha_lag_recovers_on_one_retry(self):
+        code, data = self.simulate(True)
+        self.assertEqual(code,0)
+        self.assertTrue(data['complete'])
+        self.assertEqual(data['market_alignment']['retried'],['SMH'])
+
+    def test_alpha_lag_cannot_be_marked_complete(self):
+        code, data = self.simulate(False)
+        self.assertEqual(code,1)
+        self.assertFalse(data['complete'])
+        self.assertEqual(data['market_alignment']['missing_or_late'],['SMH'])
+
+    def test_yahoo_lag_recovers_after_first_attempt(self):
+        idx = pd.bdate_range(end=self.ref,periods=90)
+        series = pd.Series(range(100,190),index=idx,dtype=float)
+        with patch.object(radar,'download_close',side_effect=[series.iloc[:-1], series]) as fetch, patch.object(radar.time,'sleep'):
+            prices, failures = radar.load_benchmark(self.ref,self.now)
+            self.assertEqual(fetch.call_count,2)
+            self.assertEqual(prices.index[-1].date(),self.ref)
+            self.assertEqual(len(failures),1)
+
+    def test_yahoo_failure_keeps_diagnostic_without_inventing_prices(self):
+        with TemporaryDirectory() as tmp, patch.object(radar,'OUT',Path(tmp)/'output'), \
+             patch.object(radar,'HISTORY',Path(tmp)/'history'), \
+             patch.object(radar,'get_reference_date',return_value=self.ref), \
+             patch.object(radar,'download_close',side_effect=TimeoutError("secret probe")) as fetch, \
+             patch.object(radar.time,'sleep'):
+            with self.assertRaises(SystemExit):
+                radar.main()
+            self.assertEqual(fetch.call_count,3)
+            path = radar.OUT/'radar_multiactivo_status.json'
+            status = json.loads(path.read_text())
+            self.assertEqual(status['status'],'benchmark_unavailable')
+            self.assertNotIn("secret probe",path.read_text())
+            self.assertFalse((radar.OUT/'radar_multiactivo.json').exists())
+            self.assertFalse(radar.HISTORY.exists())

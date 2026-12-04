@@ -94,7 +94,7 @@ jobs:
           fi
 
       - name: Guardar resultados descargables
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: observatorio-6plus1
@@ -105,3 +105,14 @@ jobs:
             registro_senales/
           if-no-files-found: warn
           retention-days: 30
+
+      - name: Guardar diagnóstico de fallo sin ZIP de producción
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: observatorio-diagnostico-fallo
+          path: |
+            output/report.json
+            output/radar_multiactivo_status.json
+          if-no-files-found: ignore
+          retention-days: 7

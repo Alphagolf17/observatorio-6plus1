@@ -1,0 +1,89 @@
+name: Validar cierres de producción
+on:
+  push:
+    branches: [validacion/cierres-20261204]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install "yfinance>=0.2.50,<2" "pandas<3"
+
+      - name: Ejecutar todas las pruebas unitarias
+        run: python -m unittest discover -v
+
+      - name: Ejecutar observatorio completo
+        env:
+          ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+        run: |
+          set -euo pipefail
+
+          python collector.py
+          python guardar_historico.py
+          python radar.py
+          python registro_senales.py
+          python radar_multiactivo.py
+          python analisis_rotacion.py
+          python diagnostico_mercado.py
+          python backtest_6plus1.py
+          python comparativa_spy_365d.py
+          python validacion_6plus1.py
+          python sensibilidad_6plus1.py
+
+      - name: Verificar artefactos y producir resumen
+        run: |
+          python - <<'PY2'
+          import json, os
+          from pathlib import Path
+          def load(file):
+              return json.loads(Path("output", file).read_text())
+          manifest = load("report.json")
+          alpha = manifest["market_alignment"]
+          assert manifest["complete"] is True and alpha["status"] == "aligned"
+          assert len(manifest["series_manifest"]["series"]) == 13
+          radar = load("radar_multiactivo.json")
+          stat = load("radar_multiactivo_status.json")
+          assert stat["status"] == "available"
+          assert radar["reference_close_date"] == alpha["expected_close"]
+          assert radar["coverage"]["valid"] >= 15
+          files = sorted(p.name for p in Path("output").iterdir())
+          assert all(any(search in name for name in files) for search in ("rotacion", "diagnostico", "comparativa_spy"))
+          Path(os.environ["RUNNER_TEMP"], "validacion_cierres.json").write_text(json.dumps({
+              "expected_close": alpha["expected_close"],
+              "alpha_retried": alpha["retried"],
+              "yahoo_benchmark_attempts": stat["attempts"],
+              "metrics_coverage": radar["coverage"],
+              "series": len(manifest["series_manifest"]["series"]),
+              "result_filenames": files,
+          }))
+          PY2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cierres-resumen
+          path: ${{ runner.temp }}/validacion_cierres.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: cierres-diagnostico
+          path: output/radar_multiactivo_status.json
+          if-no-files-found: ignore
+          retention-days: 7

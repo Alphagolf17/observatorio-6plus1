@@ -10,6 +10,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from calendario_radar import last_closed_day
+
 OUT = Path('output')
 OUT.mkdir(exist_ok=True)
 STAMP = datetime.now(timezone.utc).isoformat()
@@ -111,7 +113,7 @@ def save_csv(filename, rows, fields):
         temp.unlink(missing_ok=True)
 
 
-def market(symbol, key):
+def market(symbol, key, expected_close):
     data = fetch('https://www.alphavantage.co/query', {
         'function': 'TIME_SERIES_DAILY', 'symbol': symbol, 'outputsize': 'compact', 'apikey': key})
     series = data.get('Time Series (Daily)')
@@ -120,7 +122,11 @@ def market(symbol, key):
         raise ValueError(f'Serie diaria no disponible: {str(msg or "respuesta sin serie")[:180]}')
     rows = []
     for day, val in sorted(series.items()):
-        datetime.strptime(day, '%Y-%m-%d')
+        actual = date.fromisoformat(day)
+        if actual.isoformat() != day:
+            raise ValueError(f'Fecha no canónica para {symbol}')
+        if actual > expected_close:
+            continue
         op, hi, lo, cl = (float(val[k]) for k in ('1. open', '2. high', '3. low', '4. close'))
         vol = int(val['5. volume'])
         if not (0 < lo <= min(op, cl) <= max(op, cl) <= hi and vol >= 0):
@@ -161,6 +167,7 @@ def main():
     global STAMP
     STAMP = datetime.now(timezone.utc).isoformat()
     SUMMARY.update(collected_at_utc=STAMP, markets={}, macro={}, complete=False)
+    SUMMARY.pop('market_alignment', None)
     ERRORS.clear()
     av, fk = os.environ.get('ALPHAVANTAGE_API_KEY'), os.environ.get('FRED_API_KEY')
     # Evitar reutilizar como actuales los CSV de una ejecución anterior que falle.
@@ -173,9 +180,17 @@ def main():
         save_report()
         print('Faltan secretos ALPHAVANTAGE_API_KEY o FRED_API_KEY', file=sys.stderr)
         return 1
+    # GLD follows the same regular NYSE Arca equities calendar as the SPY reference.
+    expected = last_closed_day('GLD', datetime.fromisoformat(STAMP))
+    SUMMARY['market_alignment'] = {'expected_close': expected.isoformat() if expected else None,
+                                   'status': 'calendar_unverified', 'missing_or_late': list(SYMBOLS)}
+    if expected is None:
+        ERRORS.append({'error': 'Calendario de cierres bursátiles no verificado'})
+        save_report()
+        return 1
     for symbol in SYMBOLS:
         try:
-            market(symbol, av)
+            market(symbol, av, expected)
             print('OK mercado:', symbol)
         except Exception as exc:
             ERRORS.append({'source': 'Alpha Vantage', 'symbol': symbol, 'error': safe_error(exc, av)})
@@ -188,10 +203,27 @@ def main():
         except Exception as exc:
             ERRORS.append({'source': 'FRED', 'series': series, 'error': safe_error(exc, fk)})
             print('ERROR macro:', series, type(exc).__name__)
-    SUMMARY['complete'] = len(SUMMARY['markets']) == len(SYMBOLS) and len(SUMMARY['macro']) == len(SERIES)
+    # Allow one retry for series that responded but omitted the expected close.
+    # Do not keep probing a missing API, and do not mix adjusted/unadjusted providers.
+    target = expected.isoformat()
+    stale = [s for s, d in SUMMARY['markets'].items() if d['last_date'] != target]
+    for symbol in stale:
+        time.sleep(2)
+        try:
+            market(symbol, av, expected)
+        except Exception as exc:
+            ERRORS.append({'source': 'Alpha Vantage', 'symbol': symbol, 'error': safe_error(exc, av)})
+    late = [s for s in SYMBOLS if SUMMARY['markets'].get(s, {}).get('last_date') != target]
+    SUMMARY['market_alignment'].update(status='incomplete' if late else 'aligned',
+                                       missing_or_late=late, retried=stale)
+    for symbol in late:
+        observed = SUMMARY['markets'].get(symbol, {}).get('last_date')
+        ERRORS.append({'source': 'Alpha Vantage', 'symbol': symbol, 'expected_close': target,
+                       'observed_close': observed, 'error': 'Falta cierre bursátil esperado'})
+    SUMMARY['complete'] = not late and len(SUMMARY['macro']) == len(SERIES)
     save_report()
     if not SUMMARY['complete']:
-        print(f'RECOPILACIÓN INCOMPLETA: {len(SUMMARY["markets"])}/{len(SYMBOLS)} mercados, '
+        print(f'RECOPILACIÓN INCOMPLETA: {len(SYMBOLS) - len(late)}/{len(SYMBOLS)} cierres {target}, '
               f'{len(SUMMARY["macro"])}/{len(SERIES)} series macro', file=sys.stderr)
     return 0 if SUMMARY['complete'] else 1
 

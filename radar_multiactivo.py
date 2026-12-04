@@ -7,6 +7,7 @@ No genera operaciones de inversion.
 """
 import json
 import math
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -140,6 +141,22 @@ def ranking_close(close, ticker, reference, now):
     return close
 
 
+def load_benchmark(reference, now):
+    failures = []
+    for delay in (0, 3, 8):
+        if delay:
+            time.sleep(delay)
+        try:
+            return ranking_close(download_close("SPY"), "SPY", reference, now), failures
+        except Exception as exc:
+            # Keep diagnostics free of provider request URLs.
+            failures.append({"type": type(exc).__name__,
+                             "reason": str(exc) if type(exc) is ValueError
+                             and str(exc).startswith(("No existe cierre", "Descarga vacia", "Historico insuficiente"))
+                             else "descarga_o_dato_invalido"})
+    return None, failures
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -150,7 +167,21 @@ def main():
     warnings = []
     market_closes = {}
 
+    benchmark, benchmark_failures = load_benchmark(reference, now)
+    benchmark_status_file = OUT / "radar_multiactivo_status.json"
+    save_json(benchmark_status_file, {
+        "reference_close_date": reference.isoformat(),
+        "provider": "Yahoo Finance via yfinance",
+        "status": "available" if benchmark is not None else "benchmark_unavailable",
+        "attempts": len(benchmark_failures) + int(benchmark is not None),
+        "previous_failures": benchmark_failures,
+    })
+    if benchmark is None:
+        raise SystemExit("SPY ajustado de Yahoo no disponible para la fecha de referencia tras tres intentos")
+    histories["SPY"] = benchmark
     for ticker in ASSETS:
+        if ticker == "SPY":
+            continue
         try:
             close = download_close(ticker)
             if ticker in META:
