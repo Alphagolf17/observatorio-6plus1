@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Probar aceptación, rechazo y aislamiento
-        run: python -m unittest -v test_validar_zip test_preparar_publicacion
+        run: python -m unittest -v test_validar_zip test_preparar_publicacion test_persistir_publicacion
       - name: Preparar fixture completo y pasarlo por el mismo punto de entrada
         run: |
           python - <<'PY'

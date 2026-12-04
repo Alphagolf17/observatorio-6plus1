@@ -69,37 +69,15 @@ jobs:
           python preparar_publicacion.py --corte "$CORTE_UTC" \
             --destino "$RUNNER_TEMP/observatorio_publicable"
 
-      - name: Conservar historicos y senales
+      - name: Comprobar que main conserva la versión validada
         if: ${{ success() && github.ref == 'refs/heads/main' }}
-        run: |
-          set -euo pipefail
-
-          git fetch origin main
-          if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
-            echo "main cambió desde el inicio: no se persisten resultados de otra versión" >&2
-            exit 1
-          fi
-
-          for folder in historico historico_multiactivo registro_senales; do
-            diff -qr "$RUNNER_TEMP/observatorio_publicable/$folder" "$folder"
-          done
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add historico/ historico_multiactivo/ registro_senales/
-
-          if ! git diff --cached --quiet; then
-            git commit -m "Actualizar historicos y senales 6+1"
-            git push origin HEAD:main
-          else
-            echo "Sin cambios en los historicos"
-          fi
+        run: bash persistir_publicacion.sh comprobar "$RUNNER_TEMP/observatorio_publicable"
 
       - name: Guardar resultados descargables
         if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: observatorio-6plus1
+          name: ${{ github.ref == 'refs/heads/main' && 'observatorio-6plus1' || 'observatorio-6plus1-no-produccion' }}
           path: |
             ${{ runner.temp }}/observatorio_publicable/output/
             ${{ runner.temp }}/observatorio_publicable/historico/
@@ -107,3 +85,10 @@ jobs:
             ${{ runner.temp }}/observatorio_publicable/registro_senales/
           if-no-files-found: error
           retention-days: 30
+
+
+      # Nunca adelantar el histórico si GitHub rechaza o pierde el artefacto.
+      # Los consumidores deben exigir job exitoso, además de fecha e integridad.
+      - name: Conservar historicos y senales solo tras subir el ZIP
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
+        run: bash persistir_publicacion.sh persistir "$RUNNER_TEMP/observatorio_publicable"
