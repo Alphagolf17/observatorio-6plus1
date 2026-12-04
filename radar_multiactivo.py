@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
-from calendario_radar import META, NY, independent_close, session_end
+from calendario_radar import FERIADOS, META, NY, independent_close, session_end
 
 ASSETS = {
     "SPY": "S&P 500",
@@ -75,21 +75,19 @@ def get_reference_date():
     return reference
 
 
-def download_close(ticker, reference=None):
-    query = {"period": "1y"} if reference is None else {
-        "start": (reference-timedelta(days=370)).isoformat(),
-        "end": (reference+timedelta(days=1)).isoformat(),
-    }
-    data = yf.download(
-        ticker,
-        **query,
-        interval="1d",
-        ignore_tz=ticker not in META,
-        auto_adjust=True,
-        progress=False,
-        threads=False,
-        timeout=20,
-    )
+def download_close(ticker, reference=None, *, short=False):
+    if short:
+        data = yf.Ticker(ticker).history(period="1mo", interval="1d",
+                                         auto_adjust=True, timeout=20)
+    else:
+        query = {"period": "1y"} if reference is None else {
+            "start": (reference-timedelta(days=370)).isoformat(),
+            "end": (reference+timedelta(days=1)).isoformat(),
+        }
+        data = yf.download(
+            ticker, **query, interval="1d", ignore_tz=ticker not in META,
+            auto_adjust=True, progress=False, threads=False, timeout=20,
+        )
 
     if data.empty:
         raise ValueError("Descarga vacia")
@@ -112,6 +110,9 @@ def download_close(ticker, reference=None):
         if not (index == index.normalize()).all():
             raise ValueError("Fuente con un inicio de día incompatible con su calendario")
         index = index.tz_localize(None)
+
+    elif index.tz is not None:
+        index = index.tz_convert(NY).tz_localize(None)
 
     close.index = index.normalize()
     return close[~close.index.duplicated(keep="last")].sort_index()
@@ -145,20 +146,53 @@ def ranking_close(close, ticker, reference, now):
     return close
 
 
+def extend_same_yahoo(long, recent, ticker, reference, now):
+    """Update an adjusted Yahoo series only after validating their shared history."""
+    if long is None:
+        raise ValueError("Sin histórico largo para confirmar solapamiento")
+    cutoff = pd.Timestamp(reference)
+    long = long.loc[long.index <= cutoff]
+    recent = recent.loc[recent.index <= cutoff]
+    if long.empty or recent.empty:
+        raise ValueError("Sin histórico para confirmar solapamiento")
+    anchor = long.index[-1]
+    overlap = long.index.intersection(recent.index)
+    if len(overlap) < 5 or anchor not in overlap:
+        raise ValueError("Solapamiento ajustado insuficiente")
+    ratios = recent.loc[overlap] / long.loc[overlap]
+    scale = float(ratios.loc[anchor])
+    # Small floating-point tolerances, no implicit joins across unexplained returns.
+    if not math.isfinite(scale) or scale <= 0 or max(abs(ratios/scale-1)) > .00005:
+        raise ValueError("Solapamiento ajustado incompatible")
+    d = anchor.date()
+    while d < reference:
+        d += timedelta(days=1)
+        if ticker != "BTC-USD" and d.year not in FERIADOS:
+            raise ValueError("Calendario no verificado al extender")
+        end = session_end(ticker, d)
+        if end is not None and (end > now or pd.Timestamp(d) not in recent.index):
+            raise ValueError("Falta sesión confirmada al extender")
+    return pd.concat([long * scale, recent.loc[recent.index > anchor]])
+
+
 def load_benchmark(reference, now):
     failures = []
-    for delay, explicit in ((0, False), (3, True), (8, True)):
+    long = None
+    for delay, method in ((0, "rolling_year"), (1, "explicit_range"), (2, "recent_overlap")):
         if delay:
             time.sleep(delay)
         try:
-            close = download_close("SPY", reference) if explicit else download_close("SPY")
+            if method == "recent_overlap":
+                close = extend_same_yahoo(long, download_close("SPY", short=True), "SPY", reference, now)
+            else:
+                close = download_close("SPY", reference) if method == "explicit_range" else download_close("SPY")
+                if long is None or close.index[-1] >= long.index[-1]:
+                    long = close
             return ranking_close(close, "SPY", reference, now), failures
         except Exception as exc:
-            # Keep diagnostics free of provider request URLs.
-            failures.append({"query": "explicit_range" if explicit else "rolling_year",
-                             "type": type(exc).__name__,
+            failures.append({"query": method, "type": type(exc).__name__,
                              "reason": str(exc) if type(exc) is ValueError
-                             and str(exc).startswith(("No existe cierre", "Descarga vacia", "Historico insuficiente"))
+                             and str(exc).startswith(("No existe cierre", "Descarga vacia", "Historico insuficiente", "Solapamiento", "Falta sesión"))
                              else "descarga_o_dato_invalido"})
     return None, failures
 
@@ -185,35 +219,33 @@ def main():
     if benchmark is None:
         raise SystemExit("SPY ajustado de Yahoo no disponible para la fecha de referencia tras tres intentos")
     histories["SPY"] = benchmark
-    range_fallback = ["SPY"] if benchmark_failures else []
+    fallback = {}
+    if benchmark_failures:
+        fallback["SPY"] = "explicit_range" if len(benchmark_failures) == 1 else "recent_overlap"
     for ticker in ASSETS:
         if ticker == "SPY":
             continue
+        close = None
         try:
             close = download_close(ticker)
             if ticker in META:
-                prices = {stamp.date(): float(value) for stamp, value in close.items()}
+                prices = {stamp.date(): float(value) for stamp,value in close.items()}
                 market_closes[ticker] = independent_close(ticker, prices, now)
             histories[ticker] = ranking_close(close, ticker, reference, now)
         except Exception:
             try:
-                # The rolling response may not yet include a completed day.
-                # Request an explicit interval from the same adjusted source;
-                # use the complete interval, never stitch different vintages.
-                close = download_close(ticker, reference)
-                histories[ticker] = ranking_close(close, ticker, reference, now)
-                range_fallback.append(ticker)
+                recent = download_close(ticker, short=True)
                 if ticker in META:
-                    prices = {stamp.date(): float(value) for stamp,value in close.items()}
+                    prices = {stamp.date(): float(value) for stamp,value in recent.items()}
                     alternate = independent_close(ticker, prices, now)
                     old = market_closes.get(ticker, {}).get("observed_day") or ""
                     if (alternate["observed_day"] or "") >= old:
                         market_closes[ticker] = alternate
-                continue
+                updated = extend_same_yahoo(close, recent, ticker, reference, now)
+                histories[ticker] = ranking_close(updated, ticker, reference, now)
+                fallback[ticker] = "recent_overlap"
             except Exception as exc:
-                warnings.append(f"{ticker}: {type(exc).__name__} (periodo y rango comprobados)")
-                continue
-
+                warnings.append(f"{ticker}: {type(exc).__name__} (fuente insuficiente o sin solapamiento válido)")
 
     for ticker in META:
         if ticker not in market_closes:
@@ -303,7 +335,7 @@ def main():
         "price_basis": "Yahoo Finance auto_adjust=True",
         "coverage": coverage,
         "independent_daily_closes": market_closes,
-        "yahoo_explicit_range_used": range_fallback,
+        "yahoo_fallback_by_symbol": fallback,
         "assets": results,
         "warnings": warnings,
         "limitations": [

@@ -95,3 +95,22 @@ class TestCierresProduccion(TestCase):
         self.assertNotIn('period',kwargs)
         self.assertEqual(kwargs['end'],'2026-12-04')
         self.assertEqual(kwargs['auto_adjust'],True)
+
+    def test_overlap_allows_constant_rescale_but_rejects_bad_returns(self):
+        dates = pd.bdate_range(end=self.ref,periods=90)
+        long = pd.Series(range(100,190),index=dates,dtype=float).iloc[:-1]
+        short = pd.Series(range(100,190),index=dates,dtype=float).iloc[-10:] * .5
+        joined = radar.extend_same_yahoo(long,short,'SPY',self.ref,self.now)
+        self.assertEqual(len(joined),90)
+        self.assertEqual(joined.iloc[-1],short.iloc[-1])
+        self.assertAlmostEqual(joined.iloc[-2],short.iloc[-2])
+        short.iloc[-3] *= 1.01
+        with self.assertRaisesRegex(ValueError,'incompatible'):
+            radar.extend_same_yahoo(long,short,'SPY',self.ref,self.now)
+
+    def test_overlap_never_skips_an_expected_close(self):
+        dates = pd.bdate_range(end=self.ref,periods=90)
+        prices = pd.Series(range(100,190),index=dates,dtype=float)
+        with self.assertRaisesRegex(ValueError,'Falta sesión'):
+            radar.extend_same_yahoo(prices.iloc[:-2],prices.iloc[-10:].drop(dates[-2]),
+                                   'SPY',self.ref,self.now)

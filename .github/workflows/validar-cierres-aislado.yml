@@ -69,7 +69,7 @@ jobs:
               "expected_close": alpha["expected_close"],
               "alpha_retried": alpha["retried"],
               "yahoo_benchmark_attempts": stat["attempts"],
-              "yahoo_explicit_range_tickers": radar["yahoo_explicit_range_used"],
+              "yahoo_fallback_by_symbol": radar["yahoo_fallback_by_symbol"],
               "metrics_coverage": radar["coverage"],
               "series": len(manifest["series_manifest"]["series"]),
               "result_filenames": files,
