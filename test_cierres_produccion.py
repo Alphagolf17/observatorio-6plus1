@@ -84,3 +84,14 @@ class TestCierresProduccion(TestCase):
             self.assertNotIn("secret probe",path.read_text())
             self.assertFalse((radar.OUT/'radar_multiactivo.json').exists())
             self.assertFalse(radar.HISTORY.exists())
+
+    def test_explicit_bounds_replace_rolling_query(self):
+        day = pd.Timestamp(self.ref)
+        with patch.object(radar.yf,'download',
+                          return_value=pd.DataFrame({'Close':[100]},index=[day])) as download:
+            radar.download_close('SPY',self.ref)
+        args, kwargs = download.call_args
+        self.assertEqual(args,('SPY',))
+        self.assertNotIn('period',kwargs)
+        self.assertEqual(kwargs['end'],'2026-12-04')
+        self.assertEqual(kwargs['auto_adjust'],True)

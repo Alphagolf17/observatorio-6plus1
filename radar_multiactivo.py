@@ -8,7 +8,7 @@ No genera operaciones de inversion.
 import json
 import math
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -75,10 +75,14 @@ def get_reference_date():
     return reference
 
 
-def download_close(ticker):
+def download_close(ticker, reference=None):
+    query = {"period": "1y"} if reference is None else {
+        "start": (reference-timedelta(days=370)).isoformat(),
+        "end": (reference+timedelta(days=1)).isoformat(),
+    }
     data = yf.download(
         ticker,
-        period="1y",
+        **query,
         interval="1d",
         ignore_tz=ticker not in META,
         auto_adjust=True,
@@ -143,14 +147,16 @@ def ranking_close(close, ticker, reference, now):
 
 def load_benchmark(reference, now):
     failures = []
-    for delay in (0, 3, 8):
+    for delay, explicit in ((0, False), (3, True), (8, True)):
         if delay:
             time.sleep(delay)
         try:
-            return ranking_close(download_close("SPY"), "SPY", reference, now), failures
+            close = download_close("SPY", reference) if explicit else download_close("SPY")
+            return ranking_close(close, "SPY", reference, now), failures
         except Exception as exc:
             # Keep diagnostics free of provider request URLs.
-            failures.append({"type": type(exc).__name__,
+            failures.append({"query": "explicit_range" if explicit else "rolling_year",
+                             "type": type(exc).__name__,
                              "reason": str(exc) if type(exc) is ValueError
                              and str(exc).startswith(("No existe cierre", "Descarga vacia", "Historico insuficiente"))
                              else "descarga_o_dato_invalido"})
@@ -179,6 +185,7 @@ def main():
     if benchmark is None:
         raise SystemExit("SPY ajustado de Yahoo no disponible para la fecha de referencia tras tres intentos")
     histories["SPY"] = benchmark
+    range_fallback = ["SPY"] if benchmark_failures else []
     for ticker in ASSETS:
         if ticker == "SPY":
             continue
@@ -188,10 +195,25 @@ def main():
                 prices = {stamp.date(): float(value) for stamp, value in close.items()}
                 market_closes[ticker] = independent_close(ticker, prices, now)
             histories[ticker] = ranking_close(close, ticker, reference, now)
-        except Exception as exc:
-            warnings.append(
-                f"{ticker}: {type(exc).__name__}: {exc}"
-            )
+        except Exception:
+            try:
+                # The rolling response may not yet include a completed day.
+                # Request an explicit interval from the same adjusted source;
+                # use the complete interval, never stitch different vintages.
+                close = download_close(ticker, reference)
+                histories[ticker] = ranking_close(close, ticker, reference, now)
+                range_fallback.append(ticker)
+                if ticker in META:
+                    prices = {stamp.date(): float(value) for stamp,value in close.items()}
+                    alternate = independent_close(ticker, prices, now)
+                    old = market_closes.get(ticker, {}).get("observed_day") or ""
+                    if (alternate["observed_day"] or "") >= old:
+                        market_closes[ticker] = alternate
+                continue
+            except Exception as exc:
+                warnings.append(f"{ticker}: {type(exc).__name__} (periodo y rango comprobados)")
+                continue
+
 
     for ticker in META:
         if ticker not in market_closes:
@@ -281,6 +303,7 @@ def main():
         "price_basis": "Yahoo Finance auto_adjust=True",
         "coverage": coverage,
         "independent_daily_closes": market_closes,
+        "yahoo_explicit_range_used": range_fallback,
         "assets": results,
         "warnings": warnings,
         "limitations": [
