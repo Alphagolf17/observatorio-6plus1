@@ -9,6 +9,8 @@ from zipfile import BadZipFile, ZipFile
 from zoneinfo import ZoneInfo
 from zlib import error as ZlibError
 
+from calendario_radar import META, last_closed_day, session_end
+
 MARKETS = ("SPY", "QQQ", "SMH", "ASML", "AVGO")
 MACRO = ("WALCL", "WTREGEN", "RRPONTSYD", "DGS10", "DFII10",
          "BAMLH0A0HYM2", "VIXCLS", "DTWEXBGS")
@@ -42,6 +44,33 @@ def number(value):
     n = float(value)
     need(isfinite(n), "Valor numérico no finito")
     return n
+
+
+def verify_independent_closes(multi, collected_at):
+    """Valida las últimas sesiones completas, no las del ranking por fecha."""
+    generated = utc(multi["generated_at_utc"])
+    need(generated >= utc(collected_at), "Radar generado antes de la recogida")
+    closes = multi.get("independent_daily_closes")
+    need(isinstance(closes, dict) and set(closes) == set(META),
+         "Falta el bloque independiente de GLD y Bitcoin")
+    for ticker, meta in META.items():
+        row = closes[ticker]
+        expected = last_closed_day(ticker, generated)
+        need(expected is not None, f"Calendario independiente no verificado: {ticker}")
+        need(all(key in row and row[key] == meta[key] for key in
+                 ("instrument_type", "quote_currency", "venue_mic", "day_timezone"))
+             and row.get("provider") == "Yahoo Finance via yfinance",
+             f"Referencia o fuente independiente inesperada: {ticker}")
+        need(row.get("status") == "expected_day_present"
+             and row.get("expected_day") == row.get("observed_day") == expected.isoformat(),
+             f"Cierre independiente ausente o atrasado: {ticker}")
+        end = utc(row["scheduled_end_utc"])
+        need(end == session_end(ticker, expected) and end <= generated,
+             f"Hora de cierre independiente incorrecta: {ticker}")
+        need(number(row["close_usd"]) > 0, f"Precio de cierre independiente inválido: {ticker}")
+        change = row.get("daily_change_pct")
+        need(change is None or number(change) >= -100,
+             f"Variación diaria independiente inválida: {ticker}")
 
 
 def unique_keys(pairs):
@@ -157,6 +186,7 @@ def verify(zippath, expected_day, expected_assets=20):
             ids = [row["symbol"] for row in multi["assets"]]
             need(len(set(ids)) == len(ids) == coverage["valid"] == coverage["expected"] == expected_assets,
                  "Cobertura multiactivo incompleta o duplicada")
+            verify_independent_closes(multi, report["collected_at_utc"])
             diag = diagnosis["multi_asset_coverage"]
             need(diag["valid"] == diag["expected"] == expected_assets and diag["status"] == "complete",
                  "Diagnóstico contradice cobertura")

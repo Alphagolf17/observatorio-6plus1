@@ -2,10 +2,12 @@ import json
 import tempfile
 import unittest
 import warnings
+from datetime import date, datetime
 from pathlib import Path
 from zipfile import ZipFile
 
-from validar_zip import BASIS, MACRO, MARKETS, InvalidBundle, verify
+from calendario_radar import independent_close
+from validar_zip import BASIS, MACRO, MARKETS, InvalidBundle, verify, verify_independent_closes
 
 
 SESSION = "2026-12-03"
@@ -24,7 +26,11 @@ def sample():
         "output/radar_6plus1.json": {"technical_common_last_date": SESSION,
                                    "market_data": {s: {"date": SESSION} for s in MARKETS}},
         "output/radar_multiactivo.json": {"reference_close_date": SESSION, "assets": assets,
-            "price_basis": BASIS, "benchmark": "SPY", "coverage": {"expected": 20, "valid": 20}},
+            "price_basis": BASIS, "benchmark": "SPY", "coverage": {"expected": 20, "valid": 20},
+            "generated_at_utc": STAMP, "independent_daily_closes": {
+                ticker: independent_close(ticker, {date.fromisoformat(SESSION): 100},
+                                          datetime.fromisoformat(STAMP))
+                for ticker in ("GLD", "BTC-USD")}},
         "output/analisis_rotacion.json": {"reference_close_date": SESSION, "assets": assets,
             "previous_close_date": PREV, "comparison_status": "available",
             "rank_comparison": {"status": "available", "common_count": 20, "union_count": 20}},
@@ -74,6 +80,38 @@ class ZipTests(unittest.TestCase):
     def test_complete_candidate(self):
         self.assertEqual(self.run_bundle(), {"status": "verified_candidate", "session": SESSION,
                                              "series": 13, "covered_assets": 20})
+
+    def test_rejects_stale_bitcoin_even_with_full_ranking(self):
+        def stale(f):
+            f["output/radar_multiactivo.json"]["independent_daily_closes"]["BTC-USD"].update(
+                status="stale", observed_day=PREV)
+        with self.assertRaisesRegex(InvalidBundle, "ausente o atrasado: BTC-USD"):
+            self.run_bundle(stale)
+
+    def test_rejects_wrong_timezone_and_early_equity_close(self):
+        for ticker, field, value, error in (
+            ("BTC-USD", "day_timezone", "America/New_York", "fuente independiente"),
+            ("GLD", "scheduled_end_utc", "2026-12-03T18:00:00+00:00", "Hora de cierre"),
+        ):
+            with self.subTest(ticker=ticker):
+                def change(f):
+                    f["output/radar_multiactivo.json"]["independent_daily_closes"][ticker][field] = value
+                with self.assertRaisesRegex(InvalidBundle, error):
+                    self.run_bundle(change)
+
+    def test_independent_dates_follow_midnight_not_equity_close(self):
+        prices = {date(2026, 11, 26): 100, date(2026, 11, 27): 101}
+        for stamp, expect_btc in (
+            ("2026-11-27T23:59:59+00:00", "2026-11-26"),
+            ("2026-11-28T00:00:00+00:00", "2026-11-27"),
+        ):
+            blocks = {ticker: independent_close(ticker, prices, datetime.fromisoformat(stamp))
+                      for ticker in ("GLD", "BTC-USD")}
+            self.assertEqual(blocks["GLD"]["expected_day"], "2026-11-27")
+            self.assertEqual(blocks["GLD"]["scheduled_end_utc"], "2026-11-27T18:00:00+00:00")
+            self.assertEqual(blocks["BTC-USD"]["expected_day"], expect_btc)
+            verify_independent_closes({"generated_at_utc": stamp,
+                                       "independent_daily_closes": blocks}, stamp)
 
     def test_smh_stale_even_if_report_says_complete(self):
         def stale(f):
