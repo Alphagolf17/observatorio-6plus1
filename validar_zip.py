@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from zlib import error as ZlibError
 
 from calendario_radar import META, last_closed_day, session_end
+from fotografia_radar import asset_symbols
 
 MARKETS = ("SPY", "QQQ", "SMH", "ASML", "AVGO")
 MACRO = ("WALCL", "WTREGEN", "RRPONTSYD", "DGS10", "DFII10",
@@ -198,6 +199,13 @@ def verify(zippath, expected_day, expected_assets=20):
                  and set(ids) == {row["symbol"] for row in rotation["assets"]}
                  and len(rotation["assets"]) == len(ids), "Rotación no comparable")
             snapshot_prefix = "historico_multiactivo/clasificacion_"
+            current_name = f"{snapshot_prefix}{expected_day}.json"
+            need(current_name in names, "Falta la fotografía histórica de la sesión")
+            current = document(z, current_name)
+            need(asset_symbols(current, expected_day, "SPY", BASIS, expected_assets) == set(ids),
+                 "Fotografía histórica de la sesión parcial o con universo distinto")
+            need(utc(current["generated_at_utc"]) <= utc(multi["generated_at_utc"]),
+                 "Fotografía histórica posterior al radar")
             previous = rotation["previous_close_date"]
             previous_name = f"{snapshot_prefix}{previous}.json"
             need(previous_name in names, "Falta la fotografía histórica de referencia")

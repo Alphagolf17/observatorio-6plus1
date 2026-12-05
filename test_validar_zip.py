@@ -1,3 +1,4 @@
+import copy
 import json
 import tempfile
 import unittest
@@ -41,6 +42,8 @@ def sample():
     }
     for row in assets:
         row["date"] = SESSION
+    results[f"historico_multiactivo/clasificacion_{SESSION}.json"] = copy.deepcopy(
+        results["output/radar_multiactivo.json"])
     results[f"historico_multiactivo/clasificacion_{PREV}.json"] = {
         "reference_close_date": PREV, "benchmark": "SPY", "price_basis": BASIS,
         "coverage": {"expected": 20, "valid": 20},
@@ -119,6 +122,20 @@ class ZipTests(unittest.TestCase):
             self.assertEqual(blocks["BTC-USD"]["expected_day"], expect_btc)
             verify_independent_closes({"generated_at_utc": stamp,
                                        "independent_daily_closes": blocks}, stamp)
+
+    def test_complete_report_cannot_hide_partial_current_snapshot(self):
+        def partial(files):
+            current = files[f"historico_multiactivo/clasificacion_{SESSION}.json"]
+            current["assets"].pop()
+            current["coverage"]["valid"] = 19
+        with self.assertRaisesRegex(InvalidBundle, "sesión parcial"):
+            self.run_bundle(partial)
+
+    def test_historical_complete_snapshot_may_precede_current_run(self):
+        def earlier(files):
+            current = files[f"historico_multiactivo/clasificacion_{SESSION}.json"]
+            current["generated_at_utc"] = "2026-12-04T00:05:00+00:00"
+        self.run_bundle(earlier)
 
     def test_rotation_cannot_use_partial_previous_snapshot(self):
         def partial(files):

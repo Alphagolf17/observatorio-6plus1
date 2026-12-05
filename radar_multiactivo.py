@@ -14,6 +14,7 @@ import pandas as pd
 import yfinance as yf
 
 from calendario_radar import META, NY, independent_close, session_end
+from fotografia_radar import save_session_snapshot
 
 ASSETS = {
     "SPY": "S&P 500",
@@ -313,18 +314,8 @@ def main():
             f"Cobertura insuficiente: {len(results)}/20"
         )
 
-    # Primera fotografia valida de cada fecha.
-    # Las ejecuciones posteriores no la sobrescriben.
-    snapshot = (
-        HISTORY
-        / f"clasificacion_{reference.isoformat()}.json"
-    )
-
-    if not snapshot.exists():
-        save_json(snapshot, report)
-        print("Nueva fotografia historica creada")
-    else:
-        print("Fotografia existente conservada")
+    state = save_session_snapshot(HISTORY, report, len(ASSETS))
+    print(f"Fotografía histórica: {state}")
 
     print(
         f"Radar multiactivo sincronizado: "
