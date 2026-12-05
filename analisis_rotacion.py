@@ -13,6 +13,7 @@ HISTORY = Path("historico_multiactivo")
 OUT = Path("output")
 
 MIN_COVERAGE = 15
+EXPECTED_COVERAGE = 20
 MIN_COMMON_PERCENT = 80
 PERSISTENCE_DAYS = 3
 LEADERS = 5
@@ -50,6 +51,11 @@ def load_snapshots():
             )
 
         assets = data.get("assets", [])
+
+        coverage = data.get("coverage")
+        if coverage is not None and (coverage.get("valid") != len(assets)
+                                     or coverage.get("expected") != EXPECTED_COVERAGE):
+            raise ValueError(f"Cobertura declarada incoherente: {day}")
 
         if len(assets) < MIN_COVERAGE:
             raise ValueError(
@@ -166,9 +172,11 @@ def main():
     latest = snapshots[latest_date]
     current_ranks = ranking(latest)
 
-    previous_date = (
-        dates[-2] if len(dates) >= 2 else None
-    )
+    previous_date = next((day for day in reversed(dates[:-1])
+                          if len(snapshots[day]) == EXPECTED_COVERAGE), None)
+    skipped_partial = [day for day in dates[:-1]
+                       if (previous_date is None or day > previous_date)
+                       and len(snapshots[day]) != EXPECTED_COVERAGE]
 
     previous = (
         snapshots[previous_date]
@@ -199,6 +207,8 @@ def main():
         streak = 0
 
         for day in reversed(dates):
+            if len(snapshots[day]) != EXPECTED_COVERAGE:
+                break
             observation = snapshots[day].get(symbol)
 
             if observation is None:
@@ -257,6 +267,7 @@ def main():
     enough_for_changes = comparison["status"] == "available"
     enough_for_persistence = (
         len(dates) >= PERSISTENCE_DAYS
+        and all(len(snapshots[d]) == EXPECTED_COVERAGE for d in dates[-PERSISTENCE_DAYS:])
     )
 
     report = {
@@ -266,9 +277,13 @@ def main():
         "reference_close_date": latest_date,
         "previous_close_date": previous_date,
         "snapshots_available": len(dates),
+        "excluded_partial_reference_dates": skipped_partial,
+        "current_snapshot_status": (
+            "complete" if len(latest) == EXPECTED_COVERAGE else "partial_diagnostic"
+        ),
         "comparison_status": comparison["status"],
         "rank_comparison": comparison,
-        "persistence_basis": "successive_available_snapshots_not_exchange_sessions",
+        "persistence_basis": "successive_complete_snapshots_not_exchange_sessions",
         "persistence_status": (
             "available"
             if enough_for_persistence
@@ -281,7 +296,8 @@ def main():
             "Los puestos absolutos describen cada foto; los cambios se calculan sobre activos comunes.",
             "Se exigen al menos 15 activos comunes y un 80% de la unión de ambas fotos.",
             "Los empates en el ranking comparable comparten puesto.",
-            "La persistencia requiere al menos tres fotografias.",
+            "La referencia anterior excluye fotos parciales, que se conservan para diagnóstico.",
+            "La persistencia requiere al menos tres fotografías completas; un parcial rompe la racha.",
             "Las observaciones no necesariamente son consecutivas en calendario bursatil.",
             "Persistencia significa signo relativo repetido, no rentabilidad futura.",
             "Los periodos de 20 sesiones se solapan.",
@@ -300,6 +316,8 @@ def main():
         "",
         f"Ultimo cierre: {latest_date}",
         f"Fotografias disponibles: {len(dates)}",
+        f"Foto actual: {report['current_snapshot_status']}; referencia completa anterior: {previous_date or 'ninguna'}.",
+        f"Parciales omitidas entre ambas: {', '.join(skipped_partial) or 'ninguna'}.",
         "",
         f"Comparación: {comparison['common_count']} de {comparison['union_count']} activos en común.",
         f"Altas en la foto: {', '.join(comparison['added_symbols']) or 'ninguna'}; "
