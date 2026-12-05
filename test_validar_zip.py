@@ -39,6 +39,13 @@ def sample():
         "output/registro_senales_resumen.json": {"latest_signal_date": SESSION},
         f"registro_senales/senal_{SESSION}.json": {"signal_date": SESSION},
     }
+    for row in assets:
+        row["date"] = SESSION
+    results[f"historico_multiactivo/clasificacion_{PREV}.json"] = {
+        "reference_close_date": PREV, "benchmark": "SPY", "price_basis": BASIS,
+        "coverage": {"expected": 20, "valid": 20},
+        "assets": [dict(row, date=PREV) for row in assets],
+    }
     for group, ids in (("markets", MARKETS), ("macro", MACRO)):
         for id in ids:
             market = group == "markets"
@@ -112,6 +119,25 @@ class ZipTests(unittest.TestCase):
             self.assertEqual(blocks["BTC-USD"]["expected_day"], expect_btc)
             verify_independent_closes({"generated_at_utc": stamp,
                                        "independent_daily_closes": blocks}, stamp)
+
+    def test_rotation_cannot_use_partial_previous_snapshot(self):
+        def partial(files):
+            prior = files[f"historico_multiactivo/clasificacion_{PREV}.json"]
+            prior["assets"].pop()
+            prior["coverage"]["valid"] = 19
+        with self.assertRaisesRegex(InvalidBundle, "Referencia histórica de rotación parcial"):
+            self.run_bundle(partial)
+
+    def test_previous_snapshot_disagrees_with_declared_union(self):
+        def changed(files):
+            prior = files[f"historico_multiactivo/clasificacion_{PREV}.json"]
+            prior["assets"][0]["symbol"] = "OTHER"
+        with self.assertRaisesRegex(InvalidBundle, "Universo histórico de rotación"):
+            self.run_bundle(changed)
+
+    def test_rotation_reference_must_be_in_archive(self):
+        with self.assertRaisesRegex(InvalidBundle, "Falta la fotografía histórica"):
+            self.run_bundle(lambda files: files.pop(f"historico_multiactivo/clasificacion_{PREV}.json"))
 
     def test_smh_stale_even_if_report_says_complete(self):
         def stale(f):

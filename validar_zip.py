@@ -197,6 +197,22 @@ def verify(zippath, expected_day, expected_assets=20):
                  and 5 * ranks["common_count"] >= 4 * ranks["union_count"]
                  and set(ids) == {row["symbol"] for row in rotation["assets"]}
                  and len(rotation["assets"]) == len(ids), "Rotación no comparable")
+            snapshot_prefix = "historico_multiactivo/clasificacion_"
+            previous = rotation["previous_close_date"]
+            previous_name = f"{snapshot_prefix}{previous}.json"
+            need(previous_name in names, "Falta la fotografía histórica de referencia")
+            prior = document(z, previous_name)
+            prior_rows = prior["assets"]
+            prior_ids = {row["symbol"] for row in prior_rows}
+            prior_cov = prior["coverage"]
+            need(prior["reference_close_date"] == previous and prior["benchmark"] == "SPY"
+                 and prior["price_basis"] == BASIS
+                 and len(prior_ids) == len(prior_rows) == prior_cov["valid"] == prior_cov["expected"] == expected_assets
+                 and all(row["date"] == previous for row in prior_rows),
+                 "Referencia histórica de rotación parcial o incoherente")
+            need(ranks["common_count"] == len(prior_ids & set(ids))
+                 and ranks["union_count"] == len(prior_ids | set(ids)),
+                 "Universo histórico de rotación contradice el resumen")
             snap = document(z, f"registro_senales/senal_{expected_day}.json")
             need(signals["latest_signal_date"] == snap["signal_date"] == expected_day,
                  "Registro de señales no corresponde al cierre")
