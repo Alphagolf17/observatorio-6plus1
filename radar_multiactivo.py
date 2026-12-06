@@ -15,29 +15,8 @@ import yfinance as yf
 
 from calendario_radar import META, NY, independent_close, session_end
 from fotografia_radar import save_session_snapshot
+from universo_radar import ASSETS
 
-ASSETS = {
-    "SPY": "S&P 500",
-    "QQQ": "Nasdaq 100",
-    "IWM": "Small caps EEUU",
-    "SMH": "Semiconductores",
-    "XLK": "Tecnologia",
-    "XLF": "Finanzas",
-    "XLE": "Energia",
-    "XLI": "Industriales",
-    "XLV": "Salud",
-    "XLP": "Consumo defensivo",
-    "XLU": "Utilities",
-    "CIBR": "Ciberseguridad",
-    "COPX": "Mineras de cobre",
-    "GLD": "ETF de oro (NYSE Arca)",
-    "BTC-USD": "Bitcoin USD",
-    "EWT": "Taiwan ETF",
-    "EWY": "Corea del Sur ETF",
-    "FXI": "China ETF",
-    "VGK": "Europa ETF",
-    "ASML": "ASML ADR",
-}
 
 WINDOWS = (5, 20, 60)
 OUT = Path("output")

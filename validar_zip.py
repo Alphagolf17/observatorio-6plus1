@@ -11,6 +11,7 @@ from zlib import error as ZlibError
 
 from calendario_radar import META, last_closed_day, session_end
 from fotografia_radar import asset_symbols
+from universo_radar import ASSETS
 
 MARKETS = ("SPY", "QQQ", "SMH", "ASML", "AVGO")
 MACRO = ("WALCL", "WTREGEN", "RRPONTSYD", "DGS10", "DFII10",
@@ -116,8 +117,9 @@ def csv_rows(z, name, ident, is_market):
     return len(rows), rows[-1]
 
 
-def verify(zippath, expected_day, expected_assets=20):
+def verify(zippath, expected_day, expected_assets=len(ASSETS)):
     """Requiere fecha esperada verificable por calendario; falla de forma cerrada."""
+    need(expected_assets == len(ASSETS), "Cobertura exigida distinta del universo de producción")
     date_expected = day(expected_day)
     try:
         with ZipFile(zippath) as z:
@@ -187,6 +189,8 @@ def verify(zippath, expected_day, expected_assets=20):
             ids = [row["symbol"] for row in multi["assets"]]
             need(len(set(ids)) == len(ids) == coverage["valid"] == coverage["expected"] == expected_assets,
                  "Cobertura multiactivo incompleta o duplicada")
+            need(asset_symbols(multi, expected_day, "SPY", BASIS, expected_assets) == set(ASSETS),
+                 "Activos del ranking distintos del universo de producción")
             verify_independent_closes(multi, report["collected_at_utc"])
             # El bloque independiente puede informar el día UTC anterior antes de
             # medianoche; eso no autoriza a incluir BTC del día NY en el ranking.
@@ -243,7 +247,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zip", help="Archivo candidato; no se extrae ni se ejecuta")
     parser.add_argument("--sesion-esperada", required=True, help="YYYY-MM-DD, cierre NY corroborado")
-    parser.add_argument("--activos", type=int, default=20)
+    parser.add_argument("--activos", type=int, default=len(ASSETS))
     args = parser.parse_args()
     try:
         print(json.dumps(verify(args.zip, args.sesion_esperada, args.activos), ensure_ascii=False))

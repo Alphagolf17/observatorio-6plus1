@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from calendario_radar import independent_close
+from universo_radar import ASSETS
 from validar_zip import BASIS, MACRO, MARKETS, InvalidBundle, verify, verify_independent_closes
 
 
@@ -21,7 +22,7 @@ def sample():
     manifest = {"schema_version": 1, "reference_date": SESSION,
                 "reference_timezone": "America/New_York", "series": []}
     report["series_manifest"] = manifest
-    assets = [{"symbol": f"TEST{i:02d}"} for i in range(20)]
+    assets = [{"symbol": symbol} for symbol in ASSETS]
     results = {
         "output/report.json": report,
         "output/radar_6plus1.json": {"technical_common_last_date": SESSION,
@@ -149,6 +150,21 @@ class ZipTests(unittest.TestCase):
                 row["collected_at_utc"] = stamp
             files[f"historico_multiactivo/clasificacion_{SESSION}.json"]["generated_at_utc"] = stamp
         self.assertEqual(self.run_bundle(midnight)["covered_assets"], 20)
+
+    def test_rejects_twenty_unique_but_wrong_symbols(self):
+        def substitute(files):
+            for name in ("output/radar_multiactivo.json",
+                         f"historico_multiactivo/clasificacion_{SESSION}.json"):
+                rows = files[name]["assets"]
+                next(row for row in rows if row["symbol"] == "BTC-USD")["symbol"] = "DUMMY"
+        with self.assertRaisesRegex(InvalidBundle, "distintos del universo"):
+            self.run_bundle(substitute)
+
+    def test_rejects_one_asset_from_another_day(self):
+        def age(files):
+            files["output/radar_multiactivo.json"]["assets"][0]["date"] = PREV
+        with self.assertRaisesRegex(InvalidBundle, "histórica incoherente"):
+            self.run_bundle(age)
 
     def test_complete_report_cannot_hide_partial_current_snapshot(self):
         def partial(files):
