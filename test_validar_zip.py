@@ -123,6 +123,33 @@ class ZipTests(unittest.TestCase):
             verify_independent_closes({"generated_at_utc": stamp,
                                        "independent_daily_closes": blocks}, stamp)
 
+    def test_rejects_full_ranking_before_btc_utc_end_even_with_valid_independent_closes(self):
+        def before_midnight(files):
+            stamp = "2026-12-03T23:59:59+00:00"
+            multi = files["output/radar_multiactivo.json"]
+            multi["generated_at_utc"] = stamp
+            files["output/report.json"]["collected_at_utc"] = stamp
+            for row in files["output/report.json"]["series_manifest"]["series"]:
+                row["collected_at_utc"] = stamp
+            for ticker in ("GLD", "BTC-USD"):
+                multi["independent_daily_closes"][ticker] = independent_close(
+                    ticker, {date.fromisoformat(PREV): 99, date.fromisoformat(SESSION): 100},
+                    datetime.fromisoformat(stamp))
+            self.assertEqual(multi["independent_daily_closes"]["BTC-USD"]["observed_day"], PREV)
+            self.assertEqual(multi["independent_daily_closes"]["BTC-USD"]["status"], "expected_day_present")
+        with self.assertRaisesRegex(InvalidBundle, "BTC-USD de la fecha del ranking"):
+            self.run_bundle(before_midnight)
+
+    def test_accepts_ranking_at_exact_btc_utc_end(self):
+        def midnight(files):
+            stamp = "2026-12-04T00:00:00+00:00"
+            files["output/radar_multiactivo.json"]["generated_at_utc"] = stamp
+            files["output/report.json"]["collected_at_utc"] = stamp
+            for row in files["output/report.json"]["series_manifest"]["series"]:
+                row["collected_at_utc"] = stamp
+            files[f"historico_multiactivo/clasificacion_{SESSION}.json"]["generated_at_utc"] = stamp
+        self.assertEqual(self.run_bundle(midnight)["covered_assets"], 20)
+
     def test_complete_report_cannot_hide_partial_current_snapshot(self):
         def partial(files):
             current = files[f"historico_multiactivo/clasificacion_{SESSION}.json"]

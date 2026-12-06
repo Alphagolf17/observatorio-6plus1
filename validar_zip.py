@@ -188,6 +188,13 @@ def verify(zippath, expected_day, expected_assets=20):
             need(len(set(ids)) == len(ids) == coverage["valid"] == coverage["expected"] == expected_assets,
                  "Cobertura multiactivo incompleta o duplicada")
             verify_independent_closes(multi, report["collected_at_utc"])
+            # El bloque independiente puede informar el día UTC anterior antes de
+            # medianoche; eso no autoriza a incluir BTC del día NY en el ranking.
+            generated = utc(multi["generated_at_utc"])
+            for ticker in META:
+                rank_end = session_end(ticker, date_expected)
+                need(rank_end is not None and generated >= rank_end,
+                     f"El cierre {ticker} de la fecha del ranking aún no había terminado")
             diag = diagnosis["multi_asset_coverage"]
             need(diag["valid"] == diag["expected"] == expected_assets and diag["status"] == "complete",
                  "Diagnóstico contradice cobertura")
