@@ -1,0 +1,9 @@
+# BAMLH0A0HYM2 · Cobertura no acreditada, 2016–2022
+
+Auditoría puntual del 06/12/2026, solo metadatos de cobertura, sin claves, sin conservar CSV y sin puntuación de estrategia.
+
+- [Serie FRED](https://fred.stlouisfed.org/series/BAMLH0A0HYM2): ICE BofA US High Yield Index Option-Adjusted Spread, no rentabilidad efectiva ni sustituto de crédito tecnológico. FRED anuncia el límite a tres años desde abril de 2026 y remite al proveedor para más historia. Datos de ICE protegidos; no se autoriza redistribución por el mero acceso público.
+- El [CSV gráfico FRED](https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2), con y sin `cosd=2016-01-01&coed=2022-12-31`, no acreditó observaciones de la ventana: el primer dato no nulo en ambas respuestas era 05/12/2023. No confiar en que el rango pedido sea el recibido.
+- El [CSV gráfico ALFRED](https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=BAMLH0A0HYM2&cosd=2016-01-01&coed=2022-12-31&vintage_date=2026-03-31), con igual rango, devolvió HTTP 404 para `vintage_date` 2016-01-08, 2019-01-08, 2022-12-30 y 2023-01-06. Las respuestas para 2026-03-31 y 2026-12-04 tuvieron cabeceras de edición coherentes pero no datos no nulos en 2016–2022: ambas empezaban el 05/12/2023. No se usaron esos valores recientes.
+- El resultado es **no acreditada por las rutas públicas gratuitas probadas**, no «la historia no existe». No se cubren todos los días/vintages, la API autenticada ni archivos licenciados de ICE. Una alternativa debe documentar su propio objeto, disponibilidad, cobertura y derechos; no rellenar el OAS con otra serie.
+- `lab_macro_coverage.require_pit_coverage` recibe un calendario predeclarado de observaciones y cortes. Exige la edición publicada de cada observación para su corte exacto; sin cobertura total no es elegible. No sustituye a la validación externa del calendario. Pruebas: `python -m unittest -v test_lab_macro_coverage`. No altera ninguna señal.
