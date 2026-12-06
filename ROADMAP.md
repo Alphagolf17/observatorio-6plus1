@@ -36,6 +36,7 @@ La cartera y las credenciales se mantienen fuera del repositorio y de artefactos
 
 - **Piloto BTC, fuera de producción:** [contraste offline Kraken](https://github.com/Alphagolf17/observatorio-6plus1/commit/0b0d8a4f92566e77f48ef22194285cb8a8ad1b8d). 22/22 días UTC con velas horarias completas y cierre diario idéntico al de la última hora; cuatro pruebas locales. Un día de Coinbase no concuerda con su propia última vela horaria. No equivale a certificar compatibilidad con Yahoo ni habilita un sustituto en el ranking.
 - **Fuente BTC independiente, experimental:** [4a0dd8e](https://github.com/Alphagolf17/observatorio-6plus1/commit/4a0dd8e4c9bea9ce52adbcd94d9e087d5317abdb) excluye la vela provisional según su hora de captura y rechaza capturas posteriores al corte. Seis pruebas y 23/23 días completos con coincidencia del cierre diario y horario en Kraken. No sustituye a Yahoo ni alimenta el radar.
+- **Disponibilidad del ranking:** [bd04b42](https://github.com/Alphagolf17/observatorio-6plus1/commit/bd04b42a74e0183da5a32b2d20958ff72f458c68) rechaza un ranking supuestamente completo antes de terminar el día UTC de BTC, aunque su bloque independiente del día anterior sea válido. 97 pruebas locales. El cron nominal de 23:37 UTC cae 23 minutos antes; el ZIP parcial del 4, sin embargo, se generó 4 h 43 min después de medianoche y no se explica por ese conflicto. Sin cambios de horario ni despliegue.
 
 ## Plan por fases; aceptación y dependencias
 
