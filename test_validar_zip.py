@@ -8,7 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from calendario_radar import independent_close
-from universo_radar import ASSETS
+from universo_radar import ASSETS, WINDOWS
 from validar_zip import BASIS, MACRO, MARKETS, InvalidBundle, verify, verify_independent_closes
 
 
@@ -22,7 +22,11 @@ def sample():
     manifest = {"schema_version": 1, "reference_date": SESSION,
                 "reference_timezone": "America/New_York", "series": []}
     report["series_manifest"] = manifest
-    assets = [{"symbol": symbol} for symbol in ASSETS]
+    assets = [{"symbol": symbol, "close_usd_or_native": 100, "sessions": 65,
+               "return_pct": {str(n): 1 for n in WINDOWS},
+               "relative_vs_spy_pp": {str(n): 0 for n in WINDOWS}} for symbol in ASSETS]
+    rotation_assets = [{"symbol": symbol, **{f"relative_{n}_pp": 0 for n in WINDOWS}}
+                       for symbol in ASSETS]
     results = {
         "output/report.json": report,
         "output/radar_6plus1.json": {"technical_common_last_date": SESSION,
@@ -33,7 +37,7 @@ def sample():
                 ticker: independent_close(ticker, {date.fromisoformat(SESSION): 100},
                                           datetime.fromisoformat(STAMP))
                 for ticker in ("GLD", "BTC-USD")}},
-        "output/analisis_rotacion.json": {"reference_close_date": SESSION, "assets": assets,
+        "output/analisis_rotacion.json": {"reference_close_date": SESSION, "assets": rotation_assets,
             "previous_close_date": PREV, "comparison_status": "available",
             "rank_comparison": {"status": "available", "common_count": 20, "union_count": 20}},
         "output/diagnostico_mercado.json": {"reference_close_date": SESSION,
@@ -165,6 +169,25 @@ class ZipTests(unittest.TestCase):
             files["output/radar_multiactivo.json"]["assets"][0]["date"] = PREV
         with self.assertRaisesRegex(InvalidBundle, "histórica incoherente"):
             self.run_bundle(age)
+
+    def test_rejects_nonpositive_close_with_correct_ticker_and_date(self):
+        def change(files):
+            files["output/radar_multiactivo.json"]["assets"][0]["close_usd_or_native"] = 0
+        with self.assertRaisesRegex(InvalidBundle, "Precio multiactivo inválido"):
+            self.run_bundle(change)
+
+    def test_rotation_must_use_the_canonical_values(self):
+        def change(files):
+            files["output/analisis_rotacion.json"]["assets"][0]["relative_20_pp"] = 9
+        with self.assertRaisesRegex(InvalidBundle, "Rotación contradice la fotografía"):
+            self.run_bundle(change)
+
+    def test_rerun_current_values_may_differ_when_rotation_uses_original(self):
+        def change(files):
+            multi = files["output/radar_multiactivo.json"]
+            multi["generated_at_utc"] = "2026-12-04T00:38:00+00:00"
+            next(row for row in multi["assets"] if row["symbol"] == "QQQ")["relative_vs_spy_pp"]["20"] = 1
+        self.run_bundle(change)
 
     def test_complete_report_cannot_hide_partial_current_snapshot(self):
         def partial(files):

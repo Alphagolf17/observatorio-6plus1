@@ -21,3 +21,5 @@ ASSETS = {
     "VGK": "Europa ETF",
     "ASML": "ASML ADR",
 }
+
+WINDOWS = (5, 20, 60)

@@ -11,7 +11,7 @@ from zlib import error as ZlibError
 
 from calendario_radar import META, last_closed_day, session_end
 from fotografia_radar import asset_symbols
-from universo_radar import ASSETS
+from universo_radar import ASSETS, WINDOWS
 
 MARKETS = ("SPY", "QQQ", "SMH", "ASML", "AVGO")
 MACRO = ("WALCL", "WTREGEN", "RRPONTSYD", "DGS10", "DFII10",
@@ -73,6 +73,31 @@ def verify_independent_closes(multi, collected_at):
         change = row.get("daily_change_pct")
         need(change is None or number(change) >= -100,
              f"Variación diaria independiente inválida: {ticker}")
+
+
+def check_asset_values(rows):
+    windows = {str(n) for n in WINDOWS}
+    for row in rows:
+        ticker = row["symbol"]
+        need(number(row["close_usd_or_native"]) > 0, f"Precio multiactivo inválido: {ticker}")
+        need(type(row["sessions"]) is int and row["sessions"] > max(WINDOWS),
+             f"Histórico multiactivo insuficiente: {ticker}")
+        absolute, relative = row["return_pct"], row["relative_vs_spy_pp"]
+        need(set(absolute) == set(relative) == windows, f"Horizontes incorrectos: {ticker}")
+        need(all(number(absolute[n]) >= -100 for n in windows),
+             f"Rentabilidad multiactivo imposible: {ticker}")
+        values = [number(relative[n]) for n in windows]
+        need(ticker != "SPY" or not any(values), "SPY no puede diferir de sí mismo")
+
+
+def check_rotation_values(rotation, canonical):
+    by_asset = {row["symbol"]: row for row in canonical}
+    for row in rotation:
+        ticker = row["symbol"]
+        for n in WINDOWS:
+            recorded = by_asset[ticker]["relative_vs_spy_pp"][str(n)]
+            need(number(row[f"relative_{n}_pp"]) == number(recorded),
+                 f"Rotación contradice la fotografía canónica: {ticker}, {n} sesiones")
 
 
 def unique_keys(pairs):
@@ -191,6 +216,7 @@ def verify(zippath, expected_day, expected_assets=len(ASSETS)):
                  "Cobertura multiactivo incompleta o duplicada")
             need(asset_symbols(multi, expected_day, "SPY", BASIS, expected_assets) == set(ASSETS),
                  "Activos del ranking distintos del universo de producción")
+            check_asset_values(multi["assets"])
             verify_independent_closes(multi, report["collected_at_utc"])
             # El bloque independiente puede informar el día UTC anterior antes de
             # medianoche; eso no autoriza a incluir BTC del día NY en el ranking.
@@ -217,6 +243,8 @@ def verify(zippath, expected_day, expected_assets=len(ASSETS)):
                  "Fotografía histórica de la sesión parcial o con universo distinto")
             need(utc(current["generated_at_utc"]) <= utc(multi["generated_at_utc"]),
                  "Fotografía histórica posterior al radar")
+            check_asset_values(current["assets"])
+            check_rotation_values(rotation["assets"], current["assets"])
             previous = rotation["previous_close_date"]
             previous_name = f"{snapshot_prefix}{previous}.json"
             need(previous_name in names, "Falta la fotografía histórica de referencia")

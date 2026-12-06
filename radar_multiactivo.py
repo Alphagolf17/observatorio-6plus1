@@ -15,10 +15,9 @@ import yfinance as yf
 
 from calendario_radar import META, NY, independent_close, session_end
 from fotografia_radar import save_session_snapshot
-from universo_radar import ASSETS
+from universo_radar import ASSETS, WINDOWS
 
 
-WINDOWS = (5, 20, 60)
 OUT = Path("output")
 HISTORY = Path("historico_multiactivo")
 
