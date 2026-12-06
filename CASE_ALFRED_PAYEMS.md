@@ -1,0 +1,7 @@
+# Comprobación temporal de un dato macro con revisiones: PAYEMS
+
+Desde esta rama: `python -m unittest -v test_lab_alfred_csv test_lab_macro_pit`, luego `python verificar_alfred_payems.py`. El segundo es un control manual de solo lectura contra el endpoint público de ALFRED, sin clave ni escritura. No se guarda ningún CSV ni se integra en producción.
+
+El 06/12/2026 se ejecutó el control para diciembre de 2023 / enero de 2024. Las cuatro cabeceras de edición coincidieron con el vintage pedido. El dato de enero era ausente antes de publicarse; después, las diferencias entre niveles de enero y diciembre en las ediciones del 2 de febrero, 8 de marzo y 5 de abril cuadraron con el Bureau of Labor Statistics: [publicación original](https://www.bls.gov/news.release/archives/empsit_02022024.htm), [primera revisión](https://www.bls.gov/news.release/archives/empsit_03082024.htm) y [segunda revisión](https://www.bls.gov/news.release/archives/empsit_04052024.htm). Se comprobó un microsegundo antes y en el límite para cada edición.
+
+El CSV identifica días, no horas. El laboratorio aplica por convención la siguiente medianoche de Chicago, incluida la variación por horario de verano. Se retrasa deliberadamente frente al momento intradía del comunicado BLS; no es evidencia de la hora de actualización de ALFRED. No se extrapola esta cobertura a otras series o fechas ni se hace evaluación predictiva. No se publica el archivo fuente; las referencias de contraste proceden de informes BLS [de dominio público](https://www.bls.gov/opub/copyright-information.htm).
