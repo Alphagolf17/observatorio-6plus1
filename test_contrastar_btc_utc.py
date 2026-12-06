@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from contrastar_btc_utc import DAY, HOUR, check
 
@@ -18,7 +18,7 @@ class TestBtcUtc(unittest.TestCase):
         self.hourly = [(START + i * HOUR, "45200") for i in range(25)]
 
     def run_check(self):
-        return check(payload(self.daily), payload(self.hourly), CUTOFF, 1)
+        return check(payload(self.daily), payload(self.hourly), CUTOFF, 1, daily_at=CUTOFF, hourly_at=CUTOFF)
 
     def test_exact_midnight_excludes_provisional(self):
         self.assertTrue(self.run_check()["passed"])
@@ -36,4 +36,20 @@ class TestBtcUtc(unittest.TestCase):
         for bad in ((START, "45200"), (START + 60, "45200")):
             with self.subTest(bad=bad):
                 with self.assertRaisesRegex(ValueError, "desalineada o duplicada"):
-                    check(payload(self.daily), payload(self.hourly + [bad]), CUTOFF, 1)
+                    check(payload(self.daily), payload(self.hourly + [bad]), CUTOFF, 1, daily_at=CUTOFF, hourly_at=CUTOFF)
+
+    def test_prior_capture_cannot_certify_its_then_provisional_close(self):
+        before = CUTOFF - timedelta(minutes=1)
+        result = check(payload(self.daily[:1]), payload(self.hourly[:24]), CUTOFF, 1,
+                       daily_at=before, hourly_at=before)
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["eligible_for_radar"])
+        self.assertEqual(result["checks"][0]["status"], "missing_daily_or_hourly")
+
+    def test_future_capture_and_truncated_payload_rejected(self):
+        with self.assertRaisesRegex(ValueError, "posterior al corte"):
+            check(payload(self.daily), payload(self.hourly), CUTOFF, 1,
+                  daily_at=CUTOFF + timedelta(seconds=1), hourly_at=CUTOFF)
+        self.hourly.pop()
+        with self.assertRaisesRegex(ValueError, "vela provisional"):
+            self.run_check()
