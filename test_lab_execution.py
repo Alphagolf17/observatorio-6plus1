@@ -2,7 +2,7 @@ import unittest
 from datetime import date, datetime
 
 from comparativa_spy_365d import Bar, simulate
-from lab_execution import ExecutionPrice, simulated_fill
+from lab_execution import ExecutionPrice, simulated_fill, simulated_next_open
 
 
 def dt(s):
@@ -50,3 +50,49 @@ class ExecutionTests(unittest.TestCase):
                          [("buy", "2022-01-03", "2022-01-04"), ("sell", "2022-01-05", "2022-01-06")])
         self.assertAlmostEqual(report["trades"][0]["modeled_fill"], 100.5)
         self.assertAlmostEqual(report["trades"][1]["modeled_fill"], 298.5)
+
+
+class NextOpenTests(unittest.TestCase):
+    def setUp(self):
+        self.friday = dt("2022-01-14T16:00:00-05:00")
+        self.monday = dt("2022-01-17T09:30:00-05:00")
+        self.tuesday = dt("2022-01-18T09:30:00-05:00")
+        self.monday_price = ExecutionPrice(dt("2022-01-17T14:30:00+00:00"), self.monday, 100)
+        self.tuesday_price = ExecutionPrice(self.tuesday, self.tuesday, 120)
+
+    def test_friday_to_monday_in_supplied_synthetic_calendar(self):
+        self.assertEqual(simulated_next_open(self.friday, [self.monday, self.tuesday],
+                         [self.monday_price, self.tuesday_price], side="buy"), 100)
+
+    def test_friday_to_tuesday_in_supplied_synthetic_holiday_calendar(self):
+        self.assertEqual(simulated_next_open(self.friday, [self.tuesday],
+                         [self.tuesday_price], side="buy"), 120)
+
+    def test_missing_first_price_cannot_skip_a_trading_day(self):
+        with self.assertRaisesRegex(ValueError, "Falta el precio de la primera apertura"):
+            simulated_next_open(self.friday, [self.monday, self.tuesday],
+                                [self.tuesday_price], side="buy")
+
+    def test_equal_open_in_another_zone_is_not_eligible(self):
+        signal = dt("2022-01-17T14:30:00+00:00")
+        self.assertEqual(simulated_next_open(signal, [self.monday, self.tuesday],
+                         [self.monday_price, self.tuesday_price], side="buy"), 120)
+        with self.assertRaisesRegex(ValueError, "No hay una apertura posterior"):
+            simulated_next_open(signal, [self.monday], [self.monday_price], side="buy")
+
+    def test_calendar_rejects_order_duplicates_and_naive_time(self):
+        duplicate = dt("2022-01-17T14:30:00+00:00")
+        for openings, error in (([self.tuesday, self.monday], "desordenadas"),
+                                ([self.monday, duplicate], "duplicadas"),
+                                ([self.monday.replace(tzinfo=None)], "con zona")):
+            with self.subTest(openings=openings), self.assertRaisesRegex(ValueError, error):
+                simulated_next_open(self.friday, openings, [self.monday_price], side="buy")
+
+    def test_prices_reject_order_duplicates_and_naive_time(self):
+        duplicate = ExecutionPrice(self.monday, self.monday, 90)
+        naive = ExecutionPrice(self.monday.replace(tzinfo=None), self.monday, 90)
+        for prices, error in (([self.tuesday_price, self.monday_price], "desordenadas"),
+                              ([self.monday_price, duplicate], "duplicadas"),
+                              ([naive], "con zona")):
+            with self.subTest(prices=prices), self.assertRaisesRegex(ValueError, error):
+                simulated_next_open(self.friday, [self.monday, self.tuesday], prices, side="buy")
