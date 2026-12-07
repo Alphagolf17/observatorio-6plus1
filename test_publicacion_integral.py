@@ -3,6 +3,7 @@
 Modela las condiciones success() y el nombre de artefacto de main; no ejecuta
 GitHub Actions de producción ni presume atomicidad con el servicio de artefactos.
 """
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -11,8 +12,10 @@ import tempfile
 import unittest
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from seleccionar_zip import verified
+from test_seleccionar_zip import NOW, records
 from test_validar_zip import PREV, SESSION, STAMP, sample
-from validar_zip import verify
+from validar_zip import InvalidBundle, verify
 
 
 ROOT = Path(__file__).resolve().parent
@@ -78,7 +81,7 @@ class PublicationIntegrationTests(unittest.TestCase):
         return {p: self.command("git", "show", f"refs/heads/main:{p}",
                                 cwd=self.remote).stdout for p in files.splitlines()}
 
-    def publish(self, cutoff, day, *, partial=False, fail_upload=False):
+    def publish(self, cutoff, day, *, partial=False, fail_upload=False, after_upload=None):
         stage = self.root / ("stage-" + day)
         self.trace.append("preparar")
         result = self.command(sys.executable, ROOT / "preparar_publicacion.py",
@@ -112,6 +115,11 @@ class PublicationIntegrationTests(unittest.TestCase):
             for path in z.namelist():
                 self.assertEqual(z.read(path), (stage / path).read_bytes())
         self.trace.append("persistir")
+        if after_upload is not None:
+            after_upload()
+            result = self.command("bash", ROOT / "persistir_publicacion.sh", "persistir", stage, status=2)
+            self.assertIn("main cambió desde el inicio", result.stderr)
+            return candidate
         self.command("bash", ROOT / "persistir_publicacion.sh", "persistir", stage)
         # Simula el consumidor: solo un job exitoso hace elegible el ZIP.
         self.successful_artifacts.append(candidate)
@@ -152,6 +160,33 @@ class PublicationIntegrationTests(unittest.TestCase):
         self.assertEqual(self.trace, ["preparar", "comprobar", "upload"])
         self.assertFalse((self.store / (SESSION + ".zip")).exists())
         self.assert_previous_intact()
+
+    def test_uploaded_zip_not_eligible_if_main_moves_before_persist(self):
+        other = self.root / "other"
+        self.git("clone", str(self.remote), str(other))
+        self.git("config", "user.name", "Fixture paralelo", cwd=other)
+        self.git("config", "user.email", "fixture-paralelo@example.com", cwd=other)
+        (other / "independent.txt").write_text("cambio concurrente")
+        self.git("add", "independent.txt", cwd=other)
+        self.git("commit", "-m", "Cambio independiente", cwd=other)
+
+        self.write_fixture()
+        candidate = self.publish(STAMP, SESSION, after_upload=lambda: self.git("push", "origin", "main", cwd=other))
+        self.assertEqual(self.trace, ["preparar", "comprobar", "upload", "persistir"])
+        self.assertEqual(self.remote_head(), self.git("rev-parse", "HEAD", cwd=other))
+        self.assertEqual(self.remote_files(), {**self.baseline_histories, "independent.txt": "cambio concurrente"})
+        self.assertEqual(self.successful_artifacts, [self.previous])
+        self.assertEqual(self.previous.read_bytes(), self.baseline_bytes)
+        self.assertEqual(verify(self.previous, PREV)["session"], PREV)
+
+        # Mismo ZIP íntegro y metadatos de artefacto: solo cambia la conclusión.
+        run, artifacts = records()
+        artifacts[0].update(size_in_bytes=candidate.stat().st_size,
+                            digest="sha256:" + hashlib.sha256(candidate.read_bytes()).hexdigest())
+        self.assertEqual(verified(run, artifacts, NOW, candidate)["session"], SESSION)
+        run["conclusion"] = "failure"
+        with self.assertRaisesRegex(InvalidBundle, "no terminó correctamente"):
+            verified(run, artifacts, NOW, candidate)
 
     def test_workflow_requires_success_and_preflight_before_upload_and_persist(self):
         workflow = (ROOT / ".github/workflows/observatorio.yml").read_text()
