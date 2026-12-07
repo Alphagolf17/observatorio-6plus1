@@ -96,6 +96,23 @@ class ZipTests(unittest.TestCase):
         self.assertEqual(self.run_bundle(), {"status": "verified_candidate", "session": SESSION,
                                              "series": 13, "covered_assets": 20})
 
+    def test_rejects_inconsistent_independent_price_for_same_session(self):
+        for ticker in ("GLD", "BTC-USD"):
+            with self.subTest(ticker=ticker):
+                def change(f):
+                    f["output/radar_multiactivo.json"]["independent_daily_closes"][ticker]["close_usd"] = 100.01
+                with self.assertRaisesRegex(InvalidBundle, "no coincide con el ranking: " + ticker):
+                    self.run_bundle(change)
+
+    def test_independent_newer_btc_not_compared_with_prior_equity_session(self):
+        def change(f):
+            multi = f["output/radar_multiactivo.json"]
+            multi["generated_at_utc"] = "2026-12-05T00:37:00+00:00"
+            for ticker in ("GLD", "BTC-USD"):
+                multi["independent_daily_closes"][ticker] = independent_close(
+                    ticker, {date(2026, 12, 4): 110}, datetime.fromisoformat(multi["generated_at_utc"]))
+        self.assertEqual(self.run_bundle(change)["covered_assets"], 20)
+
     def test_rejects_stale_bitcoin_even_with_full_ranking(self):
         def stale(f):
             f["output/radar_multiactivo.json"]["independent_daily_closes"]["BTC-USD"].update(

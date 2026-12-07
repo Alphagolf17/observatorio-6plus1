@@ -75,6 +75,18 @@ def verify_independent_closes(multi, collected_at):
              f"Variación diaria independiente inválida: {ticker}")
 
 
+def check_independent_ranking_prices(multi):
+    """El mismo instrumento, fuente y sesión deben dar el mismo cierre."""
+    closes = multi["independent_daily_closes"]
+    for row in multi["assets"]:
+        ticker = row["symbol"]
+        if ticker in closes and closes[ticker]["observed_day"] == row["date"]:
+            # El radar ya serializa los dos valores a cuatro decimales.
+            need(round(number(closes[ticker]["close_usd"]), 4) ==
+                 round(number(row["close_usd_or_native"]), 4),
+                 f"Cierre independiente no coincide con el ranking: {ticker}")
+
+
 def check_asset_values(rows):
     windows = {str(n) for n in WINDOWS}
     for row in rows:
@@ -225,6 +237,7 @@ def verify(zippath, expected_day, expected_assets=len(ASSETS)):
                 rank_end = session_end(ticker, date_expected)
                 need(rank_end is not None and generated >= rank_end,
                      f"El cierre {ticker} de la fecha del ranking aún no había terminado")
+            check_independent_ranking_prices(multi)
             diag = diagnosis["multi_asset_coverage"]
             need(diag["valid"] == diag["expected"] == expected_assets and diag["status"] == "complete",
                  "Diagnóstico contradice cobertura")
