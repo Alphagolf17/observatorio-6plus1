@@ -50,6 +50,7 @@ class Comparacion(unittest.TestCase):
         self.current["NEW"] = asset("NEW", 40, "2026-12-01")
         with tempfile.TemporaryDirectory() as where, \
              patch.object(r, "OUT", Path(where)), \
+             patch.object(r, "EXPECTED_COVERAGE", 18), \
              patch.object(r, "load_snapshots", return_value={"2026-11-27": self.prev, "2026-12-01": self.current}):
             r.main()
             out = json.loads((r.OUT / "analisis_rotacion.json").read_text())
@@ -58,7 +59,26 @@ class Comparacion(unittest.TestCase):
             self.assertEqual(assets["T01"]["rank_change"], 0)
             self.assertIsNone(assets["NEW"]["rank_change"])
             self.assertEqual(out["comparison_status"], "available")
-            self.assertEqual(out["persistence_basis"], "successive_available_snapshots_not_exchange_sessions")
+            self.assertEqual(out["persistence_basis"], "successive_complete_snapshots_not_exchange_sessions")
+
+    def test_partial_snapshot_is_skipped_as_reference_but_breaks_streak(self):
+        full = "2026-12-03"
+        partial = "2026-12-04"
+        later = "2026-12-07"
+        photos = {full: universe(full, 20), partial: universe(partial, 19), later: universe(later, 20)}
+        with tempfile.TemporaryDirectory() as where, patch.object(r, "OUT", Path(where)), \
+             patch.object(r, "load_snapshots", return_value=photos):
+            r.main()
+            out = json.loads((r.OUT / "analisis_rotacion.json").read_text())
+            self.assertEqual(out["previous_close_date"], full)
+            self.assertEqual(out["excluded_partial_reference_dates"], [partial])
+            self.assertEqual(out["rank_comparison"]["common_count"], 20)
+            self.assertEqual(out["assets"][0]["consecutive_observations"], 1)
+            photos.pop(later)
+            r.main()
+            out = json.loads((r.OUT / "analisis_rotacion.json").read_text())
+            self.assertEqual(out["current_snapshot_status"], "partial_diagnostic")
+            self.assertIsNone(out["assets"][0]["persistent_direction"])
 
 
 if __name__ == "__main__":

@@ -38,6 +38,11 @@ jobs:
       - name: Ejecutar todas las pruebas unitarias
         run: python -m unittest discover -v
 
+      - name: Registrar hora de corte antes de recopilar
+        id: corte
+        run: |
+          echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - name: Ejecutar observatorio completo
         env:
           ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
@@ -57,51 +62,33 @@ jobs:
           python validacion_6plus1.py
           python sensibilidad_6plus1.py
 
-      - name: Conservar historicos y senales
-        if: ${{ success() && github.ref == 'refs/heads/main' }}
+      - name: Verificar y congelar resultados antes de publicar
+        env:
+          CORTE_UTC: ${{ steps.corte.outputs.utc }}
         run: |
-          set -euo pipefail
+          python preparar_publicacion.py --corte "$CORTE_UTC" \
+            --destino "$RUNNER_TEMP/observatorio_publicable"
 
-          test -d historico
-          test -d historico_multiactivo
-          test -d registro_senales
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          mkdir -p /tmp/observatorio_validado_6plus1
-
-          cp -a historico /tmp/observatorio_validado_6plus1/
-          cp -a historico_multiactivo /tmp/observatorio_validado_6plus1/
-          cp -a registro_senales /tmp/observatorio_validado_6plus1/
-
-          git fetch origin main
-          git reset --hard origin/main
-
-          mkdir -p historico historico_multiactivo registro_senales
-
-          cp -a /tmp/observatorio_validado_6plus1/historico/. historico/
-          cp -a /tmp/observatorio_validado_6plus1/historico_multiactivo/. historico_multiactivo/
-          cp -a /tmp/observatorio_validado_6plus1/registro_senales/. registro_senales/
-
-          git add historico/ historico_multiactivo/ registro_senales/
-
-          if ! git diff --cached --quiet; then
-            git commit -m "Actualizar historicos y senales 6+1"
-            git push origin HEAD:main
-          else
-            echo "Sin cambios en los historicos"
-          fi
+      - name: Comprobar que main conserva la versión validada
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
+        run: bash persistir_publicacion.sh comprobar "$RUNNER_TEMP/observatorio_publicable"
 
       - name: Guardar resultados descargables
-        if: always()
+        if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
-          name: observatorio-6plus1
+          name: ${{ github.ref == 'refs/heads/main' && 'observatorio-6plus1' || 'observatorio-6plus1-no-produccion' }}
           path: |
-            output/
-            historico/
-            historico_multiactivo/
-            registro_senales/
-          if-no-files-found: warn
+            ${{ runner.temp }}/observatorio_publicable/output/
+            ${{ runner.temp }}/observatorio_publicable/historico/
+            ${{ runner.temp }}/observatorio_publicable/historico_multiactivo/
+            ${{ runner.temp }}/observatorio_publicable/registro_senales/
+          if-no-files-found: error
           retention-days: 30
+
+
+      # Nunca adelantar el histórico si GitHub rechaza o pierde el artefacto.
+      # Los consumidores deben exigir job exitoso, además de fecha e integridad.
+      - name: Conservar historicos y senales solo tras subir el ZIP
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
+        run: bash persistir_publicacion.sh persistir "$RUNNER_TEMP/observatorio_publicable"

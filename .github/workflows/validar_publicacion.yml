@@ -1,0 +1,57 @@
+name: Validar puerta de publicación sin proveedores
+
+on:
+  push:
+    branches:
+      - validacion/puerta-zip-20261204
+
+permissions:
+  contents: read
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Instalar versiones observadas en producción
+        run: python -m pip install "pandas==2.3.3" "yfinance==1.8.0"
+      - name: Probar descarga con respuestas congeladas (sin consultar Yahoo)
+        run: python -m unittest -v test_radar_multiactivo_descarga
+      - name: Probar aceptación, rechazo y aislamiento
+        run: python -m unittest -v test_validar_zip test_preparar_publicacion test_persistir_publicacion test_seleccionar_zip test_verificar_estabilidad test_analisis_rotacion test_fotografia_radar
+      - name: Simular publicación completa en remoto Git local
+        run: python -m unittest -v test_publicacion_integral
+      - name: Preparar fixture completo y pasarlo por el mismo punto de entrada
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from test_validar_zip import sample
+          root = Path(os.environ["RUNNER_TEMP"]) / "fixture"
+          files = sample()
+          files["historico_multiactivo/fixture.json"] = {}
+          for name, value in files.items():
+              target = root / name
+              target.parent.mkdir(parents=True, exist_ok=True)
+              target.write_text(value if isinstance(value, str) else json.dumps(value),
+                                encoding="utf-8")
+          PY
+          python preparar_publicacion.py --origen "$RUNNER_TEMP/fixture" \
+            --corte "2026-12-04T00:37:00Z" --destino "$RUNNER_TEMP/observatorio_publicable"
+      - name: Guardar ZIP de prueba (solo datos sintéticos)
+        uses: actions/upload-artifact@v4
+        with:
+          name: prueba-zip-sintetico-no-produccion
+          path: |
+            ${{ runner.temp }}/observatorio_publicable/output/
+            ${{ runner.temp }}/observatorio_publicable/historico/
+            ${{ runner.temp }}/observatorio_publicable/historico_multiactivo/
+            ${{ runner.temp }}/observatorio_publicable/registro_senales/
+          if-no-files-found: error
+          retention-days: 2

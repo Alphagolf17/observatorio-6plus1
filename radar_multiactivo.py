@@ -14,31 +14,10 @@ import pandas as pd
 import yfinance as yf
 
 from calendario_radar import META, NY, independent_close, session_end
+from fotografia_radar import save_session_snapshot
+from universo_radar import ASSETS, WINDOWS
 
-ASSETS = {
-    "SPY": "S&P 500",
-    "QQQ": "Nasdaq 100",
-    "IWM": "Small caps EEUU",
-    "SMH": "Semiconductores",
-    "XLK": "Tecnologia",
-    "XLF": "Finanzas",
-    "XLE": "Energia",
-    "XLI": "Industriales",
-    "XLV": "Salud",
-    "XLP": "Consumo defensivo",
-    "XLU": "Utilities",
-    "CIBR": "Ciberseguridad",
-    "COPX": "Mineras de cobre",
-    "GLD": "ETF de oro (NYSE Arca)",
-    "BTC-USD": "Bitcoin USD",
-    "EWT": "Taiwan ETF",
-    "EWY": "Corea del Sur ETF",
-    "FXI": "China ETF",
-    "VGK": "Europa ETF",
-    "ASML": "ASML ADR",
-}
 
-WINDOWS = (5, 20, 60)
 OUT = Path("output")
 HISTORY = Path("historico_multiactivo")
 
@@ -74,6 +53,33 @@ def get_reference_date():
     return reference
 
 
+def _close_column(data, ticker):
+    """No infiere el símbolo de la primera columna de una respuesta multi."""
+    columns = data.columns
+    if isinstance(columns, pd.MultiIndex):
+        if columns.nlevels != 2:
+            raise ValueError("Columnas Close ambiguas")
+        names = list(columns.names)
+        if names.count("Price") == names.count("Ticker") == 1:
+            price_level, ticker_level = names.index("Price"), names.index("Ticker")
+        else:
+            levels = [i for i in range(2) if "Close" in columns.get_level_values(i)]
+            if len(levels) != 1:
+                raise ValueError("No se puede identificar la columna Close")
+            price_level = levels[0]
+            ticker_level = 1 - price_level
+        matches = [i for i, labels in enumerate(columns) if labels[price_level] == "Close"]
+        if len(matches) != 1:
+            raise ValueError("Columna Close ausente o ambigua")
+        if columns[matches[0]][ticker_level] != ticker:
+            raise ValueError(f"Columna Close de símbolo distinto de {ticker}")
+    else:
+        matches = [i for i, label in enumerate(columns) if label == "Close"]
+        if len(matches) != 1:
+            raise ValueError("Columna Close ausente o ambigua")
+    return data.iloc[:, matches[0]].rename("Close")
+
+
 def download_close(ticker):
     data = yf.download(
         ticker,
@@ -89,17 +95,10 @@ def download_close(ticker):
     if data.empty:
         raise ValueError("Descarga vacia")
 
-    close = data["Close"]
-
-    if isinstance(close, pd.DataFrame):
-        close = close.iloc[:, 0]
-
-    close = pd.to_numeric(
-        close, errors="coerce"
-    ).dropna()
-
-    close = close[close.map(lambda price: math.isfinite(price) and price > 0)]
+    close = _close_column(data, ticker)
     index = pd.DatetimeIndex(close.index)
+    if index.hasnans:
+        raise ValueError("Fuente con fecha de sesión ausente")
     if ticker in META:
         if index.tz is None:
             raise ValueError("Fuente sin zona horaria en la serie diaria")
@@ -108,8 +107,14 @@ def download_close(ticker):
             raise ValueError("Fuente con un inicio de día incompatible con su calendario")
         index = index.tz_localize(None)
 
-    close.index = index.normalize()
-    return close[~close.index.duplicated(keep="last")].sort_index()
+    sessions = index.normalize()
+    if not sessions.is_unique:
+        raise ValueError(f"Fuente con filas duplicadas por sesión para {ticker}")
+
+    # Validar la agenda antes de descartar NaN o precios fuera del dominio:
+    # incluso dos filas de las que quede una sola son una serie ambigua.
+    close = pd.to_numeric(close.set_axis(sessions), errors="coerce").dropna()
+    return close[close.map(lambda price: math.isfinite(price) and price > 0)].sort_index()
 
 
 def ranking_close(close, ticker, reference, now):
@@ -313,18 +318,8 @@ def main():
             f"Cobertura insuficiente: {len(results)}/20"
         )
 
-    # Primera fotografia valida de cada fecha.
-    # Las ejecuciones posteriores no la sobrescriben.
-    snapshot = (
-        HISTORY
-        / f"clasificacion_{reference.isoformat()}.json"
-    )
-
-    if not snapshot.exists():
-        save_json(snapshot, report)
-        print("Nueva fotografia historica creada")
-    else:
-        print("Fotografia existente conservada")
+    state = save_session_snapshot(HISTORY, report, len(ASSETS))
+    print(f"Fotografía histórica: {state}")
 
     print(
         f"Radar multiactivo sincronizado: "
