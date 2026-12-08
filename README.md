@@ -1,18 +1,13 @@
-# Observatorio 6+1 — versión 1
+# Observatorio 6+1
+Sistema de diagnóstico e investigación financiera. No ejecuta operaciones ni accede a cuentas de inversión.
 
-Recopila cinco ETF/acciones con Alpha Vantage y ocho series macroeconómicas FRED. No realiza operaciones ni accede a cuentas de inversión.
+- [Hoja de ruta y estado comprobado](ROADMAP.md)
+- [Hipótesis, experimentos y resultados](HIPOTESIS_EXPERIMENTOS.md)
+- [Referencias de comparación reproducibles](REFERENCIAS_COMPARACION.md)
 
-## Configuración
-1. Crear un repositorio **privado** en GitHub.
-2. Subir `collector.py` y `.github/workflows/observatorio.yml` conservando las rutas.
-3. En Settings → Secrets and variables → Actions → New repository secret, crear:
-   - `ALPHAVANTAGE_API_KEY`
-   - `FRED_API_KEY`
-4. Actions → Observatorio 6+1 → Run workflow.
-5. Al terminar, abrir la ejecución y descargar el artefacto `observatorio-6plus1`.
+El [workflow diario](.github/workflows/observatorio.yml) recopila cinco series de mercado y ocho macro, y calcula el radar y la rotación por separado. Su horario está declarado en el propio workflow. El [workflow de históricos ajustados](.github/workflows/historico_inicial.yml) mantiene un núcleo de cinco instrumentos; eso no equivale a disponer de históricos ajustados del universo completo. El repositorio conserva históricos y señales a través del proceso validado; los artefactos descargables tienen una retención limitada.
 
-Se programa de lunes a viernes a las 23:37 UTC. GitHub puede retrasar o cancelar alguna ejecución. Los CSV se descargan como artefactos con retención de 30 días: **no son almacenamiento histórico permanente**. El histórico de mercado gratuito contiene como máximo unas 100 sesiones y la recolección diaria no amplía el rango si no se guarda fuera de los artefactos. Para mantener años de historia, incorporar almacenamiento persistente posteriormente.
+Abrir **Actions → Observatorio 6+1** para verificar conclusión, rama y artefacto. Para consumir el ZIP no basta con que el colector marque complete: verificar inventario, fecha del radar, cobertura y diagnóstico tal como define la hoja de ruta. No usar parciales como resultados nuevos. Los precios del radar son referencias de cierre y no necesariamente en EUR; las observaciones macro pueden tener retraso y revisiones. Reservar el laboratorio para pruebas reproducibles fuera de producción. No guardar claves, datos personales o series sin derecho de redistribución en el repositorio ni en artefactos innecesarios.
 
-Las cotizaciones son de cierre, no intradía ni necesariamente en EUR. Los datos FRED pueden estar revisados y publicarse con retraso; los CSV no sirven por sí solos para backtests sin sesgo de anticipación.
-
-Si una API devuelve límites o errores, el programa deja una advertencia en `report.json`. No escribas claves en archivos, mensajes ni URLs compartidas.
+## Desarrollo y configuración
+Instalar las dependencias del repositorio y ejecutar `python -m unittest discover -v` para probar cambios de código. Configurar `ALPHAVANTAGE_API_KEY` y `FRED_API_KEY` como secretos de Actions cuando corresponda; nunca usar valores reales en pruebas locales publicables. Las ramas de investigación no deben escribir históricos en `main`.
