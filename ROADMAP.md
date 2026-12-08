@@ -1,4 +1,7 @@
 # Observatorio 6+1 · Hoja de ruta técnica
+
+**Estado al 8/12/2026:** [PR #3 integrado en `main`](https://github.com/Alphagolf17/observatorio-6plus1/commit/27b8e69a35ba7eaeb4ac20642a97564478341eb2); la publicación y rotación corregidas ya son el código de producción. Aún falta comprobar un ZIP completo de esa versión y dos ejecuciones programadas posteriores consecutivas. Si faltan datos, conservar explícitamente el respaldo del 3/12. Las entradas cronológicas de abajo describen el estado en la fecha de cada prueba. Las siguientes entregas serán pequeñas: las herramientas de investigación podrán integrarse sin activar señales ni tocar el radar; los módulos con datos no verificados siguen aislados.
+
 Corte de auditoría: 2026-12-04. Base de producción inspeccionada: [c776e4c](https://github.com/Alphagolf17/observatorio-6plus1/tree/c776e4c495597bbbc584ca068632575319a8ddf0). Esta hoja continúa el proyecto existente; no sustituye sus procedimientos técnicos ni autoriza a desplegar prototipos.
 
 ## Misión y contrato
