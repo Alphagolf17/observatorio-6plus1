@@ -13,6 +13,8 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
+from amplitud_etf import build as build_amplitud, markdown as markdown_amplitud
+
 from calendario_radar import META, NY, independent_close, session_end
 from fotografia_radar import save_session_snapshot
 from universo_radar import ASSETS, WINDOWS
@@ -247,6 +249,15 @@ def main():
         "valid": len(results),
     }
 
+    supplemental = {ticker: histories[ticker] for ticker in ("SPY", "SMH") if ticker in histories}
+    for ticker in ("RSP", "SOXX"):
+        try:
+            supplemental[ticker] = download_close(ticker)
+        except Exception:
+            # La falta se marca por ventana; no cambia la validez del radar núcleo.
+            supplemental[ticker] = None
+    amplitud = build_amplitud(supplemental, reference, now)
+
     report = {
         "schema_version": 2,
         "generated_at_utc": now.isoformat(),
@@ -255,6 +266,7 @@ def main():
         "price_basis": "Yahoo Finance auto_adjust=True",
         "coverage": coverage,
         "independent_daily_closes": market_closes,
+        "supplemental_etf_breadth": amplitud,
         "assets": results,
         "warnings": warnings,
         "limitations": [
@@ -303,6 +315,8 @@ def main():
                      f"{point['expected_day'] or '—'} | {close_label} | "
                      f"{change_label} | {point['status']} |")
     lines.append("GLD es un ETF en USD; BTC usa días UTC completos. No son precios en directo.")
+
+    lines.extend(markdown_amplitud(amplitud))
 
     if warnings:
         lines.extend(["", "## Advertencias"])
