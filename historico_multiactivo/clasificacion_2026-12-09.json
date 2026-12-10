@@ -1,0 +1,399 @@
+{
+  "schema_version": 2,
+  "generated_at_utc": "2026-12-10T11:32:26.474429+00:00",
+  "reference_close_date": "2026-12-09",
+  "benchmark": "SPY",
+  "price_basis": "Yahoo Finance auto_adjust=True",
+  "coverage": {
+    "expected": 20,
+    "valid": 20
+  },
+  "independent_daily_closes": {
+    "GLD": {
+      "instrument_type": "gold_etf_not_spot",
+      "quote_currency": "USD",
+      "venue_mic": "ARCX",
+      "day_timezone": "America/New_York",
+      "calendar_url": "https://www.nyse.com/trade/hours-calendars",
+      "instrument_url": "https://www.spdrgoldshares.com/usa/gld/",
+      "provider": "Yahoo Finance via yfinance",
+      "expected_day": "2026-12-09",
+      "observed_day": "2026-12-09",
+      "scheduled_end_utc": "2026-12-09T21:00:00+00:00",
+      "close_usd": 352.71,
+      "daily_change_pct": 2.35,
+      "status": "expected_day_present"
+    },
+    "BTC-USD": {
+      "instrument_type": "bitcoin_usd_daily_series",
+      "quote_currency": "USD",
+      "venue_mic": null,
+      "day_timezone": "UTC",
+      "calendar_url": null,
+      "instrument_url": "https://finance.yahoo.com/quote/BTC-USD/history/",
+      "provider": "Yahoo Finance via yfinance",
+      "expected_day": "2026-12-09",
+      "observed_day": "2026-12-09",
+      "scheduled_end_utc": "2026-12-10T00:00:00+00:00",
+      "close_usd": 50420.1289,
+      "daily_change_pct": 6.602,
+      "status": "expected_day_present"
+    }
+  },
+  "assets": [
+    {
+      "symbol": "CIBR",
+      "name": "Ciberseguridad",
+      "date": "2026-12-09",
+      "close_usd_or_native": 109.59,
+      "sessions": 251,
+      "return_pct": {
+        "5": 7.21,
+        "20": 15.809,
+        "60": 8.508
+      },
+      "relative_vs_spy_pp": {
+        "5": 9.12,
+        "20": 19.165,
+        "60": 12.58
+      }
+    },
+    {
+      "symbol": "EWY",
+      "name": "Corea del Sur ETF",
+      "date": "2026-12-09",
+      "close_usd_or_native": 150.86,
+      "sessions": 251,
+      "return_pct": {
+        "5": 1.726,
+        "20": 8.392,
+        "60": -14.522
+      },
+      "relative_vs_spy_pp": {
+        "5": 3.636,
+        "20": 11.748,
+        "60": -10.45
+      }
+    },
+    {
+      "symbol": "XLE",
+      "name": "Energia",
+      "date": "2026-12-09",
+      "close_usd_or_native": 62.82,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.288,
+        "20": 0.981,
+        "60": -4.151
+      },
+      "relative_vs_spy_pp": {
+        "5": 0.621,
+        "20": 4.337,
+        "60": -0.079
+      }
+    },
+    {
+      "symbol": "XLP",
+      "name": "Consumo defensivo",
+      "date": "2026-12-09",
+      "close_usd_or_native": 91.39,
+      "sessions": 251,
+      "return_pct": {
+        "5": -0.305,
+        "20": 0.395,
+        "60": 9.866
+      },
+      "relative_vs_spy_pp": {
+        "5": 1.604,
+        "20": 3.752,
+        "60": 13.938
+      }
+    },
+    {
+      "symbol": "XLU",
+      "name": "Utilities",
+      "date": "2026-12-09",
+      "close_usd_or_native": 43.72,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.753,
+        "20": -0.023,
+        "60": 6.586
+      },
+      "relative_vs_spy_pp": {
+        "5": 0.157,
+        "20": 3.333,
+        "60": 10.658
+      }
+    },
+    {
+      "symbol": "XLI",
+      "name": "Industriales",
+      "date": "2026-12-09",
+      "close_usd_or_native": 168.58,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.346,
+        "20": -0.089,
+        "60": 0.108
+      },
+      "relative_vs_spy_pp": {
+        "5": 0.564,
+        "20": 3.267,
+        "60": 4.18
+      }
+    },
+    {
+      "symbol": "XLV",
+      "name": "Salud",
+      "date": "2026-12-09",
+      "close_usd_or_native": 183.81,
+      "sessions": 251,
+      "return_pct": {
+        "5": -0.016,
+        "20": -2.684,
+        "60": 10.052
+      },
+      "relative_vs_spy_pp": {
+        "5": 1.893,
+        "20": 0.672,
+        "60": 14.124
+      }
+    },
+    {
+      "symbol": "IWM",
+      "name": "Small caps EEUU",
+      "date": "2026-12-09",
+      "close_usd_or_native": 272.44,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.636,
+        "20": -2.901,
+        "60": -4.454
+      },
+      "relative_vs_spy_pp": {
+        "5": 0.274,
+        "20": 0.455,
+        "60": -0.382
+      }
+    },
+    {
+      "symbol": "VGK",
+      "name": "Europa ETF",
+      "date": "2026-12-09",
+      "close_usd_or_native": 86.93,
+      "sessions": 251,
+      "return_pct": {
+        "5": 0.474,
+        "20": -3.034,
+        "60": -2.039
+      },
+      "relative_vs_spy_pp": {
+        "5": 2.384,
+        "20": 0.322,
+        "60": 2.033
+      }
+    },
+    {
+      "symbol": "QQQ",
+      "name": "Nasdaq 100",
+      "date": "2026-12-09",
+      "close_usd_or_native": 653.69,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.887,
+        "20": -3.123,
+        "60": -7.121
+      },
+      "relative_vs_spy_pp": {
+        "5": 0.023,
+        "20": 0.234,
+        "60": -3.049
+      }
+    },
+    {
+      "symbol": "SPY",
+      "name": "S&P 500",
+      "date": "2026-12-09",
+      "close_usd_or_native": 724.75,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.91,
+        "20": -3.356,
+        "60": -4.072
+      },
+      "relative_vs_spy_pp": {
+        "5": 0.0,
+        "20": 0.0,
+        "60": 0.0
+      }
+    },
+    {
+      "symbol": "XLF",
+      "name": "Finanzas",
+      "date": "2026-12-09",
+      "close_usd_or_native": 56.2,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.765,
+        "20": -3.586,
+        "60": -0.793
+      },
+      "relative_vs_spy_pp": {
+        "5": 0.144,
+        "20": -0.229,
+        "60": 3.278
+      }
+    },
+    {
+      "symbol": "GLD",
+      "name": "ETF de oro (NYSE Arca)",
+      "date": "2026-12-09",
+      "close_usd_or_native": 352.71,
+      "sessions": 251,
+      "return_pct": {
+        "5": 5.158,
+        "20": -4.508,
+        "60": -10.514
+      },
+      "relative_vs_spy_pp": {
+        "5": 7.068,
+        "20": -1.151,
+        "60": -6.442
+      }
+    },
+    {
+      "symbol": "XLK",
+      "name": "Tecnologia",
+      "date": "2026-12-09",
+      "close_usd_or_native": 160.87,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.95,
+        "20": -4.76,
+        "60": -12.345
+      },
+      "relative_vs_spy_pp": {
+        "5": -0.041,
+        "20": -1.404,
+        "60": -8.273
+      }
+    },
+    {
+      "symbol": "EWT",
+      "name": "Taiwan ETF",
+      "date": "2026-12-09",
+      "close_usd_or_native": 87.87,
+      "sessions": 251,
+      "return_pct": {
+        "5": -3.672,
+        "20": -7.193,
+        "60": -17.624
+      },
+      "relative_vs_spy_pp": {
+        "5": -1.763,
+        "20": -3.836,
+        "60": -13.553
+      }
+    },
+    {
+      "symbol": "FXI",
+      "name": "China ETF",
+      "date": "2026-12-09",
+      "close_usd_or_native": 31.3,
+      "sessions": 251,
+      "return_pct": {
+        "5": -1.448,
+        "20": -9.038,
+        "60": -9.012
+      },
+      "relative_vs_spy_pp": {
+        "5": 0.461,
+        "20": -5.682,
+        "60": -4.94
+      }
+    },
+    {
+      "symbol": "SMH",
+      "name": "Semiconductores",
+      "date": "2026-12-09",
+      "close_usd_or_native": 435.76,
+      "sessions": 251,
+      "return_pct": {
+        "5": -4.317,
+        "20": -9.898,
+        "60": -19.618
+      },
+      "relative_vs_spy_pp": {
+        "5": -2.407,
+        "20": -6.542,
+        "60": -15.546
+      }
+    },
+    {
+      "symbol": "COPX",
+      "name": "Mineras de cobre",
+      "date": "2026-12-09",
+      "close_usd_or_native": 64.45,
+      "sessions": 251,
+      "return_pct": {
+        "5": 1.177,
+        "20": -11.555,
+        "60": -23.809
+      },
+      "relative_vs_spy_pp": {
+        "5": 3.087,
+        "20": -8.198,
+        "60": -19.737
+      }
+    },
+    {
+      "symbol": "ASML",
+      "name": "ASML ADR",
+      "date": "2026-12-09",
+      "close_usd_or_native": 1309.24,
+      "sessions": 251,
+      "return_pct": {
+        "5": -0.169,
+        "20": -13.172,
+        "60": -17.626
+      },
+      "relative_vs_spy_pp": {
+        "5": 1.741,
+        "20": -9.815,
+        "60": -13.554
+      }
+    },
+    {
+      "symbol": "BTC-USD",
+      "name": "Bitcoin USD",
+      "date": "2026-12-09",
+      "close_usd_or_native": 50420.1289,
+      "sessions": 251,
+      "return_pct": {
+        "5": -14.351,
+        "20": -31.606,
+        "60": -33.318
+      },
+      "relative_vs_spy_pp": {
+        "5": -12.441,
+        "20": -28.25,
+        "60": -29.246
+      }
+    }
+  ],
+  "warnings": [],
+  "limitations": [
+    "Solo se utilizan precios hasta la fecha de referencia.",
+    "La fecha de referencia procede del radar principal.",
+    "No se mezclan sesiones bursatiles abiertas.",
+    "El ranking alinea BTC y SPY por etiqueta de fecha, no por hora de cierre.",
+    "El dato BTC del ranking no habría estado disponible al cierre de SPY ese día.",
+    "Los cierres independientes no son intradía ni informan la hora de publicación.",
+    "GLD representa un ETF estadounidense, no oro spot ni un precio en EUR.",
+    "Los retornos usan precios ajustados de Yahoo Finance.",
+    "Los ajustes historicos pueden revisarse posteriormente.",
+    "Fortaleza relativa no demuestra flujos institucionales.",
+    "Los resultados no son senales de compra o venta."
+  ]
+}
