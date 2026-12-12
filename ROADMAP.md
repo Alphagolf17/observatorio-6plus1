@@ -78,6 +78,8 @@ El [balance del Banco Popular de China](https://www.pbc.gov.cn/diaochatongjisi/1
 
 **Plazos de volatilidad de SPX:** `python volatilidad_plazos.py --sesion AAAA-MM-DD --vix VIX_History.csv --vix3m VIX3M_History.csv` compara cierres de una sesión y rechaza datos ausentes o duplicados en lugar de mezclar fechas. Usa archivos locales de [Cboe](https://www.cboe.com/tradable-products/vix/vix-historical-data) cuya identidad debe comprobar quien los aporta (ambos CSV tienen la misma cabecera). No descarga, archiva ni redistribuye tablas. La diferencia es VIX3M (93 días) menos VIX (30 días) en puntos de volatilidad. No es la curva de futuros VIX, ni mide una probabilidad, ni aporta señal validada. No modifica radar ni semáforo.
 
+**Agenda macro de EE. UU.:** `python calendario_bls.py --dias 7` lee el [iCal oficial del BLS](https://www.bls.gov/help/hlpiCAL.htm), con horas previstas en UTC y Madrid, UID del evento y fecha de captura. Es una agenda, no acredita publicación efectiva ni cobertura fuera de la ventana del feed. No crea alertas, no cambia el calendario bursátil del radar y no incluye Fed, BEA ni resultados empresariales.
+
 1. Liquidez Fed/Tesoro/RRP y global (BCE, Banco de Japón, China); tipos nominales/reales, curvas, dólar/divisas.
 2. Crédito HY/IG y tecnológico, estructura de volatilidad, amplitud/concentración, rotación, flujos de ETF/fondos y CFTC.
 3. Calendarios macro, resultados y vencimientos; valoraciones y revisiones de beneficios con sello temporal; opciones/GEX, dealers, CTA, 0DTE y profundidad solo si fuente, metodología y licencia lo permiten. Marcar observado, estimado, proxy o no disponible. Precio, volumen o fortaleza relativa no equivalen a flujos.
