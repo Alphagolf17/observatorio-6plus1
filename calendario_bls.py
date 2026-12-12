@@ -1,4 +1,4 @@
-"""Agenda oficial de publicaciones BLS. Las horas son programadas, no confirmadas."""
+"""Agenda oficial de publicaciones BLS y BEA. Las horas son programadas, no confirmadas."""
 import argparse
 from datetime import datetime, timedelta, timezone
 import json
@@ -7,19 +7,25 @@ from urllib.request import urlopen
 from zoneinfo import ZoneInfo
 
 FUENTE = "https://www.bls.gov/schedule/news_release/bls.ics"
+BEA = "https://www.bea.gov/news/schedule/ics/online-calendar-subscription.ics"
+FUENTES = {
+    "bls": (FUENTE, "PRODID:-//Department of Labor//Bureau of Labor Statistics//EN", {"DTSTART;TZID=US-Eastern"}),
+    "bea": (BEA, "PRODID://BEA-Release-Calendar-Subscription//", {"DTSTART", "DTSTART;VALUE=DATE-TIME"}),
+}
 NY = ZoneInfo("America/New_York")
 MADRID = ZoneInfo("Europe/Madrid")
 LIMITE = 1_000_000
 
 
-def eventos_ics(texto):
-    """Subconjunto del formato iCal empleado por el calendario oficial."""
+def eventos_ics(texto, fuente="bls"):
+    """Subconjunto del formato iCal empleado por las dos fuentes oficiales."""
     lineas = re.sub(r"\r?\n[ \t]", "", texto).splitlines()
     lineas = [linea for linea in lineas if linea.strip()]
     if not lineas or (lineas[0], lineas[-1]) != ("BEGIN:VCALENDAR", "END:VCALENDAR"):
         raise ValueError("Calendario iCal incompleto")
-    if "PRODID:-//Department of Labor//Bureau of Labor Statistics//EN" not in lineas:
-        raise ValueError("No se reconoce el calendario BLS")
+    _, productor, formatos_inicio = FUENTES[fuente]
+    if productor not in lineas:
+        raise ValueError(f"No se reconoce el calendario {fuente.upper()}")
     eventos = {}
     actual = None
     for linea in lineas[1:-1]:
@@ -33,10 +39,13 @@ def eventos_ics(texto):
             uid, titulo, hora = (actual.get(clave, "") for clave in ("UID", "SUMMARY", "DTSTART"))
             if not all((uid, titulo, hora)) or uid in eventos:
                 raise ValueError("Evento incompleto o repetido")
-            local = datetime.strptime(hora, "%Y%m%dT%H%M%S")
-            ts = local.replace(tzinfo=NY)
-            if ts.utcoffset() != ts.replace(fold=1).utcoffset():
-                raise ValueError("Hora BLS ambigua o inexistente")
+            if fuente == "bea":
+                ts = datetime.strptime(hora, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+            else:
+                ts = datetime.strptime(hora, "%Y%m%dT%H%M%S").replace(tzinfo=NY)
+                if ts.utcoffset() != ts.replace(fold=1).utcoffset():
+                    raise ValueError("Hora BLS ambigua o inexistente")
+            titulo = re.sub(r"\\([nN,;\\])", lambda m: " " if m[1].lower() == "n" else m[1], titulo)
             eventos[uid] = (ts.astimezone(timezone.utc), titulo)
             actual = None
         elif actual is not None:
@@ -45,24 +54,24 @@ def eventos_ics(texto):
             if nombre in {"RRULE", "RDATE", "EXDATE", "RECURRENCE-ID", "STATUS", "BEGIN", "END"}:
                 raise ValueError(f"Evento con campo no compatible: {nombre}")
             if nombre in {"UID", "SUMMARY", "DTSTART"}:
-                esperado = "DTSTART;TZID=US-Eastern" if nombre == "DTSTART" else nombre
-                if not sep or campo != esperado or nombre in actual:
-                    raise ValueError(f"Campo BLS ambiguo: {nombre}")
+                esperados = formatos_inicio if nombre == "DTSTART" else {nombre}
+                if not sep or campo not in esperados or nombre in actual:
+                    raise ValueError(f"Campo ambiguo: {nombre}")
                 actual[nombre] = valor.strip()
     if not eventos or actual is not None:
-        raise ValueError("No hay agenda BLS verificable")
+        raise ValueError("No hay agenda verificable")
     return eventos
 
 
-def agenda(texto, desde, dias):
+def agenda(texto, desde, dias, fuente="bls"):
     if desde.utcoffset() is None or not 1 <= dias <= 31:
         raise ValueError("Se requiere una hora con zona y un plazo de 1 a 31 días")
     desde = desde.astimezone(timezone.utc)
     hasta = desde + timedelta(days=dias)
-    eventos = eventos_ics(texto)
+    eventos = eventos_ics(texto, fuente)
     orden = sorted(eventos.items(), key=lambda item: (item[1][0], item[0]))
     return {
-        "fuente": FUENTE,
+        "fuente": FUENTES[fuente][0],
         "estado": "horas_programadas_sujetas_a_cambios",
         "desde_utc": desde.isoformat(),
         "hasta_utc_exclusiva": hasta.isoformat(),
@@ -80,9 +89,10 @@ def agenda(texto, desde, dias):
     }
 
 
-def descargar():
-    with urlopen(FUENTE, timeout=15) as respuesta:
-        if respuesta.geturl() != FUENTE:
+def descargar(fuente="bls"):
+    url = FUENTES[fuente][0]
+    with urlopen(url, timeout=15) as respuesta:
+        if respuesta.geturl() != url:
             raise ValueError("Redirección inesperada en la agenda oficial")
         datos = respuesta.read(LIMITE + 1)
     if len(datos) > LIMITE:
@@ -92,16 +102,17 @@ def descargar():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fuente", choices=tuple(FUENTES), default="bls")
     parser.add_argument("--dias", type=int, default=7)
     args = parser.parse_args()
     if not 1 <= args.dias <= 31:
         parser.error("--dias debe estar entre 1 y 31")
     try:
-        texto = descargar()
+        texto = descargar(args.fuente)
         captura = datetime.now(timezone.utc)
-        salida = agenda(texto, captura, args.dias)
+        salida = agenda(texto, captura, args.dias, args.fuente)
     except (OSError, ValueError) as error:
-        parser.exit(1, f"No se pudo verificar la agenda del BLS: {error}\n")
+        parser.exit(1, f"No se pudo verificar la agenda: {error}\n")
     salida["capturado_utc"] = captura.isoformat()
     print(json.dumps(salida, ensure_ascii=False, indent=2))
 
