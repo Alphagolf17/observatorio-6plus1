@@ -40,3 +40,30 @@ class CalendarioBLS(TestCase):
                       ics(evento("3", "20260308T023000")), "<html>error</html>"):
             with self.subTest(texto=texto), self.assertRaises(ValueError):
                 eventos_ics(texto)
+
+
+def bea_ics(fecha, etiqueta="DTSTART"):
+    return "\n".join(("BEGIN:VCALENDAR", "PRODID://BEA-Release-Calendar-Subscription//",
+                      "BEGIN:VEVENT", "UID:10", etiqueta + ":" + fecha,
+                      r"SUMMARY:GDP\, Q4", "END:VEVENT", "END:VCALENDAR"))
+
+
+class CalendarioBEA(TestCase):
+    def test_feed_utc_explicito_y_desfase_dst(self):
+        desde = datetime(2026, 3, 10, tzinfo=timezone.utc)
+        for campo in ("DTSTART", "DTSTART;VALUE=DATE-TIME"):
+            with self.subTest(campo=campo):
+                r = agenda(bea_ics("20260310T123000Z", campo), desde, 1, "bea")
+                fila, = r["eventos"]
+                self.assertEqual(fila["hora_programada_utc"], "2026-03-10T12:30:00+00:00")
+                self.assertEqual(fila["hora_programada_madrid"], "2026-03-10T13:30:00+01:00")
+                self.assertEqual(fila["publicacion"], "GDP, Q4")
+
+    def test_no_asigna_utc_a_una_hora_sin_zona_y_no_confunde_feeds(self):
+        for texto, fuente in (
+            (bea_ics("20260310T123000"), "bea"),
+            (bea_ics("20260310T123000Z"), "bls"),
+            (ics(evento("1", "20260310T083000")), "bea"),
+        ):
+            with self.subTest(texto=texto, fuente=fuente), self.assertRaises(ValueError):
+                eventos_ics(texto, fuente)
