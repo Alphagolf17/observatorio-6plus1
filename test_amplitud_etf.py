@@ -3,7 +3,7 @@ from unittest import TestCase
 
 import pandas as pd
 
-from amplitud_etf import build, required_sessions
+from amplitud_etf import build, build_asia, required_sessions
 
 
 class TestAmplitud(TestCase):
@@ -61,7 +61,7 @@ class TestAmplitud(TestCase):
         close = pd.Series(range(100,190),index=dates,dtype=float)
 
         def download(s):
-            if s in ("RSP","SOXX"):
+            if s in ("RSP","SOXX","INDA"):
                 raise TimeoutError("provider")
             return close
 
@@ -81,4 +81,16 @@ class TestAmplitud(TestCase):
             self.assertEqual(data["coverage"],{"expected":20,"valid":20})
             self.assertEqual(len(data["assets"]),20)
             self.assertEqual(data["supplemental_etf_breadth"]["pairs"]["RSP/SPY"]["windows"]["5"]["missing_symbols"],["RSP"])
+            asia = data["supplemental_etf_asia"]["pairs"]
+            self.assertEqual(asia["INDA/SPY"]["windows"]["5"]["missing_symbols"], ["INDA"])
+            self.assertEqual(asia["EWJ/SPY"]["windows"]["60"]["status"], "available")
             self.assertTrue((history/"clasificacion_2026-12-02.json").is_file())
+
+    def test_asia_refuses_unverified_year_and_preserves_venue(self):
+        day = date(2028, 1, 13)
+        now = datetime(2028, 1, 14, tzinfo=timezone.utc)
+        data = build_asia({}, day, now)
+        self.assertEqual(data["instruments"]["INDA"]["mic"], "BATS")
+        self.assertEqual(data["instruments"]["EWJ"]["mic"], "ARCX")
+        self.assertEqual(data["pairs"]["INDA/SPY"]["windows"]["5"]["status"],
+                         "calendar_or_close_unverified")
