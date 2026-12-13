@@ -65,5 +65,43 @@ class TestAudit(unittest.TestCase):
         self.assertIn("resultado anterior modificado", str(result["errores"]))
 
 
+    def test_cobertura_no_duplica_ventanas_y_agrupa_extremos_inclusivos(self):
+        outcome_path = self.new / "resultados.json"
+        outcomes = json.loads(outcome_path.read_text())
+        for day, recorded, color, entry, end in (
+            ("2026-10-28", "2026-10-28", "rojo", "2026-10-29", "2026-11-05"),
+            ("2026-11-02", "2026-11-02", "verde", "2026-11-05", "2026-11-12"),
+            ("2026-11-10", "2026-11-10", "amarillo", "2026-11-13", "2026-11-20"),
+            ("2026-11-16", "2026-11-16", "rojo", None, None),
+        ):
+            stamp = recorded + "T18:17:53+00:00"
+            (self.new / f"senal_{day}.json").write_text(json.dumps({
+                "signal_date": day, "recorded_at_utc": stamp,
+                "risk_assessment": {"traffic_light": color},
+            }))
+            if entry is not None:
+                outcomes[f"{day}_5"] = {
+                    "signal_date": day, "recorded_at_utc": stamp, "horizon_sessions": 5,
+                    "entry_date": entry, "evaluation_date": end,
+                }
+        outcome_path.write_text(json.dumps(outcomes))
+        report = auditar(self.new, horizonte=5)["cobertura_semaforo"]
+        self.assertEqual(report["ventanas_distintas"], 3)
+        self.assertEqual(report["resultados_en_ventana_repetida_adicionales"], 1)
+        self.assertEqual(report["grupos_de_ventanas_solapadas"], 2)
+        self.assertEqual(report["por_color"]["rojo"], {
+            "fotografias": 2, "con_resultado": 1, "sin_resultado": 1,
+        })
+        self.assertEqual(report["por_color"]["no_clasificado"]["con_resultado"], 1)
+        other = auditar(self.new, horizonte=10)["cobertura_semaforo"]
+        self.assertEqual(other["ventanas_distintas"], 0)
+
+    def test_cobertura_no_informa_si_el_vinculo_es_invalido(self):
+        archive(self.new, recorded_at_utc="2026-10-28T19:00:00Z")
+        self.assertIsNone(auditar(self.new, horizonte=5)["cobertura_semaforo"])
+        with self.assertRaisesRegex(ValueError, "Horizonte"):
+            auditar(self.new, horizonte=7)
+
+
 if __name__ == "__main__":
     unittest.main()
