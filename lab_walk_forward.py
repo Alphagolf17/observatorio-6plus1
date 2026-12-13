@@ -60,3 +60,53 @@ def walk_forward(label_known_at, *, first_validation, validation_size,
     if not any(f.validation for f in folds):
         raise ValueError("No hay validación utilizable antes de la reserva")
     return tuple(folds)
+
+
+@dataclass(frozen=True)
+class OverlapAudit:
+    labels: int
+    overlap_components: int
+    sessions_covered: int
+    max_disjoint_intervals: int
+
+
+def audit_validation_overlap(folds, label_known_at):
+    """Audita todos los folds juntos sin leer precios o resultados.
+
+    Una ventana inclusiva empieza en la señal y termina cuando es observable
+    su etiqueta. Se cuentan componentes de solapamiento transitivo y el máximo
+    número de ventanas disjuntas (avanzando por el final más temprano).
+    Ningún conteo estima independencia estadística, tamaño muestral efectivo
+    ni sustituye una evaluación con incertidumbre dependiente del tiempo.
+    """
+    ends = tuple(label_known_at)
+    intervals = []
+    used = set()
+    for fold in folds:
+        for i in fold.validation:
+            if type(i) is not int or not 0 <= i < len(ends) or i in used:
+                raise ValueError("Índice de validación inválido o duplicado")
+            end = ends[i]
+            if type(end) is not int or not i <= end < len(ends):
+                raise ValueError("Intervalo de validación inválido")
+            used.add(i)
+            intervals.append((i, end))
+
+    components = covered = 0
+    last = -1
+    for start, end in sorted(intervals):
+        if start > last:
+            components += 1
+            covered += end - start + 1
+            last = end
+        elif end > last:
+            covered += end - last
+            last = end
+
+    count = 0
+    last = -1
+    for start, end in sorted(intervals, key=lambda span: (span[1], span[0])):
+        if start > last:
+            count += 1
+            last = end
+    return OverlapAudit(len(intervals), components, covered, count)

@@ -1,6 +1,6 @@
 import unittest
 
-from lab_walk_forward import walk_forward
+from lab_walk_forward import Fold, OverlapAudit, audit_validation_overlap, walk_forward
 
 
 class WalkForwardTests(unittest.TestCase):
@@ -71,3 +71,28 @@ class WalkForwardTests(unittest.TestCase):
         ends = list(range(5)) + [None] * 10
         with self.assertRaisesRegex(ValueError, "No hay validación"):
             self.plan(ends)
+
+
+def validation(*indices):
+    return Fold((), indices, (), (), ())
+
+
+class OverlapAuditTest(unittest.TestCase):
+    def test_components_across_folds_and_inclusive_endpoint(self):
+        ends = [None, 4, None, None, 6, 7, None, None, 9, None]
+        self.assertEqual(audit_validation_overlap((validation(1, 4), validation(5, 8)), ends),
+                         OverlapAudit(4, 2, 9, 3))
+
+    def test_maximum_is_not_earliest_start_when_windows_differ(self):
+        ends = [8, 2, None, 4, None, 7, None, None, None]
+        self.assertEqual(audit_validation_overlap((validation(0, 1, 3, 5),), ends),
+                         OverlapAudit(4, 1, 9, 3))
+
+    def test_rejects_duplicate_and_unobservable_results(self):
+        for folds, ends in (
+            ((validation(1), validation(1)), [None, 2, None]),
+            ((validation(1),), [None, None, None]),
+            ((validation(-1),), [1, None]),
+        ):
+            with self.subTest(folds=folds), self.assertRaises(ValueError):
+                audit_validation_overlap(folds, ends)
