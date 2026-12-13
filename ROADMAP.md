@@ -82,6 +82,8 @@ El [balance del Banco Popular de China](https://www.pbc.gov.cn/diaochatongjisi/1
 
 **Agenda del BCE:** `python calendario_bce.py` consulta la [agenda semanal oficial](https://www.ecb.europa.eu/press/calendars/weekly/html/index.en.html) para decisión de tipos y rueda de prensa. Expone su cobertura y horarios previstos en UTC/Madrid, sin inferir fechas fuera del período ni publicación efectiva. Contraste del 13/12/2026: el día 17, decisión a las 14:15 y rueda a las 14:45 CET. No activa alertas ni cambia el radar.
 
+**Vista común para el informe:** `python agenda_macro.py --dias 7` ordena BLS, BEA, Fed G.17 y BCE por UTC y muestra Madrid, procedencia y cobertura por fuente. Si falla una fuente conserva el resto e indica el fallo; una consulta correcta no certifica que todo el intervalo esté cubierto. Prueba real 13/12: cuatro fuentes, PPI el 15, G.17 el 16, decisión y rueda del BCE el 17 y PIB/renta-gasto de BEA el 23. Horas previstas, no publicación efectiva. Todavía no se ejecuta en el informe automático ni toca el radar.
+
 1. Liquidez Fed/Tesoro/RRP y global (BCE, Banco de Japón, China); tipos nominales/reales, curvas, dólar/divisas.
 2. Crédito HY/IG y tecnológico, estructura de volatilidad, amplitud/concentración, rotación, flujos de ETF/fondos y CFTC.
 3. Calendarios macro, resultados y vencimientos; valoraciones y revisiones de beneficios con sello temporal; opciones/GEX, dealers, CTA, 0DTE y profundidad solo si fuente, metodología y licencia lo permiten. Marcar observado, estimado, proxy o no disponible. Precio, volumen o fortaleza relativa no equivalen a flujos.

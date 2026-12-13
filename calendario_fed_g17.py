@@ -51,6 +51,18 @@ def agenda_g17(html, periodo):
     }
 
 
+def descargar_g17(periodo):
+    url = CAL.format(year=periodo.year, month=MESES[periodo.month - 1])
+    solicitud = Request(url, headers={"User-Agent": "Observatorio-6plus1/1.0 calendar reader", "Accept": "text/html"})
+    with urlopen(solicitud, timeout=15) as respuesta:
+        if respuesta.geturl() != url:
+            raise ValueError("Redirección inesperada en la agenda oficial")
+        datos = respuesta.read(LIMITE + 1)
+    if len(datos) > LIMITE:
+        raise ValueError("Agenda oficial demasiado grande")
+    return datos.decode("utf-8-sig")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mes", default=datetime.now(NY).strftime("%Y-%m"))
@@ -59,16 +71,9 @@ def main():
         parser.error("--mes requiere AAAA-MM")
     try:
         periodo = date.fromisoformat(args.mes + "-01")
-        url = CAL.format(year=periodo.year, month=MESES[periodo.month - 1])
-        solicitud = Request(url, headers={"User-Agent": "Observatorio-6plus1/1.0 calendar reader", "Accept": "text/html"})
-        with urlopen(solicitud, timeout=15) as respuesta:
-            if respuesta.geturl() != url:
-                raise ValueError("Redirección inesperada en la agenda oficial")
-            datos = respuesta.read(LIMITE + 1)
-        if len(datos) > LIMITE:
-            raise ValueError("Agenda oficial demasiado grande")
+        datos = descargar_g17(periodo)
         captura = datetime.now(timezone.utc)
-        salida = agenda_g17(datos.decode("utf-8-sig"), periodo)
+        salida = agenda_g17(datos, periodo)
     except (OSError, ValueError) as error:
         parser.exit(1, f"No se pudo verificar el calendario G.17: {error}\n")
     salida["capturado_utc"] = captura.isoformat()
