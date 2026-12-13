@@ -48,7 +48,11 @@ def _read_directory(path):
             recorded = _utc(row["recorded_at_utc"])
             if file.stem != f"senal_{day}" or recorded.date() < day:
                 raise ValueError("fecha, nombre de archivo o registro incoherente")
-            photos[str(day)] = (recorded, hashlib.sha256(raw).hexdigest())
+            assessment = row.get("risk_assessment")
+            color = assessment.get("traffic_light") if isinstance(assessment, dict) else None
+            if color not in ("verde", "amarillo", "rojo", "sin_datos"):
+                color = "no_clasificado"
+            photos[str(day)] = (recorded, hashlib.sha256(raw).hexdigest(), color)
         except (ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
             errors.append(f"{file.name}: {exc}")
     if not photos:
@@ -76,12 +80,46 @@ def _read_directory(path):
     return photos, outcomes, errors
 
 
-def auditar(path, *, anterior=None):
+def _cobertura(photos, outcomes, horizon):
+    colors = {}
+    windows = set()
+    for day, (_, _, color) in photos.items():
+        bucket = colors.setdefault(color, {"fotografias": 0, "con_resultado": 0, "sin_resultado": 0})
+        bucket["fotografias"] += 1
+        row = outcomes.get(f"{day}_{horizon}")
+        if row is None:
+            bucket["sin_resultado"] += 1
+        else:
+            bucket["con_resultado"] += 1
+            windows.add((row["entry_date"], row["evaluation_date"]))
+
+    # Extremos inclusivos: compartir un cierre basta para solapar.
+    components = 0
+    last = ""
+    for entry, end in sorted(windows):
+        if entry > last:
+            components += 1
+        last = max(last, end)
+    with_outcome = sum(x["con_resultado"] for x in colors.values())
+    return {
+        "horizonte_sesiones": horizon,
+        "por_color": colors,
+        "ventanas_distintas": len(windows),
+        "resultados_en_ventana_repetida_adicionales": with_outcome - len(windows),
+        "grupos_de_ventanas_solapadas": components,
+        "alcance": "Cobertura del registro; sin resultado no implica que haya vencido. "
+                   "Los grupos no son observaciones independientes. No mide eficacia.",
+    }
+
+
+def auditar(path, *, anterior=None, horizonte=None):
     """Contrasta fechas y pertenencia; opcionalmente compara una copia anterior fiable.
 
     Se permite añadir registros, no eliminar ni reescribir los ya observados.
     La comparación no recalcula retornos, sesiones ni autenticidad de la copia.
     """
+    if horizonte is not None and (type(horizonte) is not int or horizonte not in HORIZONS):
+        raise ValueError("Horizonte no registrado")
     photos, outcomes, errors = _read_directory(Path(path))
     old_photos, old_outcomes = {}, {}
     if anterior is not None:
@@ -101,6 +139,8 @@ def auditar(path, *, anterior=None):
         "fotografias_anteriores": len(old_photos),
         "resultados_anteriores": len(old_outcomes),
         "errores": errors,
+        **({"cobertura_semaforo": None if errors else _cobertura(photos, outcomes, horizonte)}
+           if horizonte is not None else {}),
     }
 
 
@@ -108,8 +148,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registro", type=Path, default=Path("registro_senales"))
     parser.add_argument("--anterior", type=Path, help="registro extraído de un commit anterior fiable")
+    parser.add_argument("--horizonte", type=int, choices=HORIZONS, help="audita cobertura sin medir retornos")
     args = parser.parse_args()
-    result = auditar(args.registro, anterior=args.anterior)
+    result = auditar(args.registro, anterior=args.anterior, horizonte=args.horizonte)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0 if result["ok"] else 1
 
