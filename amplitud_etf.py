@@ -7,6 +7,21 @@ import pandas as pd
 from calendario_radar import FERIADOS, session_end
 
 WINDOWS = (5, 20, 60)
+ASIA_INSTRUMENTS = {
+    "EWJ": {
+        "mercado_expuesto": "Japón", "mic": "ARCX",
+        "fuente": "https://www.ishares.com/us/products/239665/ishares-msci-japan-etf-ewj",
+        "calendario": "https://www.nyse.com/trade/hours-calendars",
+    },
+    "INDA": {
+        "mercado_expuesto": "India", "mic": "BATS",
+        "fuente": "https://www.ishares.com/us/products/239659/ishares-msci-india-etf-inda",
+        "calendario": "https://www.cboe.com/about/hours",
+    },
+}
+ASIA_PAIRS = tuple((ticker, "SPY", "exposicion_renta_variable_" + meta["mercado_expuesto"])
+                   for ticker, meta in ASIA_INSTRUMENTS.items())
+ASIA_CONCEPT = "ETF en USD al cierre regular de EE. UU.; no son cierres locales ni flujos."
 PAIRINGS = (
     ("RSP", "SPY", "participacion_equiponderada_proxy"),
     ("SOXX", "SPY", "fortaleza_relativa_semiconductores"),
@@ -20,13 +35,13 @@ SOURCES = {
 }
 
 
-def required_sessions(reference, count, now):
+def required_sessions(reference, count, now, years=None):
     if now.utcoffset() is None:
         raise ValueError("Se necesita hora de corte con zona")
     expected = []
     day = reference
     while len(expected) < count:
-        if day.year not in FERIADOS:
+        if day.year not in FERIADOS or (years is not None and day.year not in years):
             break
         end = session_end("SPY", day)
         if day == reference and (end is None or end > now):
@@ -46,17 +61,17 @@ def checked_values(series, dates):
     return selected.tolist()
 
 
-def build(histories, reference, now):
-    expected = required_sessions(reference, max(WINDOWS)+1, now)
+def _build(histories, reference, now, pairings, sources, concept, years=None):
+    expected = required_sessions(reference, max(WINDOWS)+1, now, years)
     out = {
         "reference_close_date": reference.isoformat(),
         "quote_currency": "USD",
         "price_basis": "Yahoo Finance via yfinance auto_adjust=True",
-        "sources_instruments": SOURCES,
-        "concept": "rendimientos relativos; no amplitud por acción ni flujos de fondos",
+        "sources_instruments": sources,
+        "concept": concept,
         "pairs": {},
     }
-    for a, b, label in PAIRINGS:
+    for a, b, label in pairings:
         pair = {"meaning": label, "windows": {}}
         out["pairs"][a+"/"+b] = pair
         for n in WINDOWS:
@@ -87,13 +102,37 @@ def build(histories, reference, now):
     return out
 
 
-def markdown(data):
-    lines = ["", "## Participación y semiconductores (referencias complementarias)", "",
+def build(histories, reference, now):
+    return _build(histories, reference, now, PAIRINGS, SOURCES,
+                  "rendimientos relativos; no amplitud por acción ni flujos de fondos")
+
+
+def build_asia(histories, reference, now):
+    # Calendarios de renta variable de NYSE Arca y Cboe BZX cotejados
+    # para 2026–2027; no extrapolar el calendario de Cboe a otros años.
+    out = _build(histories, reference, now, ASIA_PAIRS,
+                 {s: m["fuente"] for s, m in ASIA_INSTRUMENTS.items()}, ASIA_CONCEPT, {2026, 2027})
+    out["instruments"] = ASIA_INSTRUMENTS
+    out["closing_timezone"] = "America/New_York"
+    return out
+
+
+def _markdown(data, heading, note):
+    lines = ["", "## " + heading, "",
              "| Comparación | 5 sesiones (pp) | 20 sesiones (pp) | 60 sesiones (pp) |",
              "|---|---:|---:|---:|"]
     for name,pair in data["pairs"].items():
         cells = [f"{w['difference_pp']:+.2f}" if w["status"] == "available" else "sin dato"
                  for w in pair["windows"].values()]
         lines.append("| " + " | ".join([name]+cells) + " |")
-    lines.append("RSP/SPY aproxima participación; no cuenta cuántas acciones suben. Ninguna comparación mide flujos.")
+    lines.append(note)
     return lines
+
+
+def markdown(data):
+    return _markdown(data, "Participación y semiconductores (referencias complementarias)",
+                     "RSP/SPY aproxima participación; no cuenta cuántas acciones suben. Ninguna comparación mide flujos.")
+
+
+def markdown_asia(data):
+    return _markdown(data, "Japón e India (referencias complementarias)", ASIA_CONCEPT)
