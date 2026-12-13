@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
+from amplitud_etf import ASIA_INSTRUMENTS, build_asia, markdown_asia
 from amplitud_etf import build as build_amplitud, markdown as markdown_amplitud
 
 from calendario_radar import META, NY, independent_close, session_end
@@ -258,6 +259,15 @@ def main():
             supplemental[ticker] = None
     amplitud = build_amplitud(supplemental, reference, now)
 
+    asia_histories = {"SPY": benchmark}
+    for ticker in ASIA_INSTRUMENTS:
+        try:
+            asia_histories[ticker] = download_close(ticker)
+        except Exception:
+            # Una fuente faltante solo invalida su comparación.
+            asia_histories[ticker] = None
+    asia = build_asia(asia_histories, reference, now)
+
     report = {
         "schema_version": 2,
         "generated_at_utc": now.isoformat(),
@@ -267,6 +277,7 @@ def main():
         "coverage": coverage,
         "independent_daily_closes": market_closes,
         "supplemental_etf_breadth": amplitud,
+        "supplemental_etf_asia": asia,
         "assets": results,
         "warnings": warnings,
         "limitations": [
@@ -317,6 +328,7 @@ def main():
     lines.append("GLD es un ETF en USD; BTC usa días UTC completos. No son precios en directo.")
 
     lines.extend(markdown_amplitud(amplitud))
+    lines.extend(markdown_asia(asia))
 
     if warnings:
         lines.extend(["", "## Advertencias"])
