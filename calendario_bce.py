@@ -91,18 +91,23 @@ def agenda_bce(html, captura):
     }
 
 
+def descargar_bce():
+    req = Request(FUENTE, headers={"User-Agent": "Observatorio-6plus1/1.0 calendar reader", "Accept": "text/html"})
+    with urlopen(req, timeout=15) as respuesta:
+        if respuesta.geturl() != FUENTE:
+            raise ValueError("Redirección inesperada en la agenda oficial")
+        datos = respuesta.read(LIMITE + 1)
+    if len(datos) > LIMITE:
+        raise ValueError("Agenda oficial demasiado grande")
+    return datos.decode("utf-8-sig")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.parse_args()
     try:
-        req = Request(FUENTE, headers={"User-Agent": "Observatorio-6plus1/1.0 calendar reader", "Accept": "text/html"})
-        with urlopen(req, timeout=15) as respuesta:
-            if respuesta.geturl() != FUENTE:
-                raise ValueError("Redirección inesperada en la agenda oficial")
-            datos = respuesta.read(LIMITE + 1)
-        if len(datos) > LIMITE:
-            raise ValueError("Agenda oficial demasiado grande")
-        salida = agenda_bce(datos.decode("utf-8-sig"), datetime.now(timezone.utc))
+        datos = descargar_bce()
+        salida = agenda_bce(datos, datetime.now(timezone.utc))
     except (OSError, ValueError) as error:
         parser.exit(1, f"No se pudo verificar la agenda BCE: {error}\n")
     print(json.dumps(salida, ensure_ascii=False, indent=2))
