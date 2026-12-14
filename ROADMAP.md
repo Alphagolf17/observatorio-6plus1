@@ -84,6 +84,8 @@ El [balance del Banco Popular de China](https://www.pbc.gov.cn/diaochatongjisi/1
 
 **Vista común para el informe:** `python agenda_macro.py --dias 7` ordena BLS, BEA, Fed G.17 y BCE por UTC y muestra Madrid, procedencia y cobertura por fuente. Si falla una fuente conserva el resto e indica el fallo; una consulta correcta no certifica que todo el intervalo esté cubierto. Prueba real 13/12: cuatro fuentes, PPI el 15, G.17 el 16, decisión y rueda del BCE el 17 y PIB/renta-gasto de BEA el 23. Horas previstas, no publicación efectiva. Todavía no se ejecuta en el informe automático ni toca el radar.
 
+**Coherencia del histórico ajustado:** `python auditar_historico_ajustado.py` verifica metadatos declarados y orden de fechas por archivo, y muestra fechas que difieren de SPY. Los cinco CSV del corte 11/12/2026 coinciden en 2.752 fechas entre 04/01/2016 y 11/12/2026. La coincidencia no valida el calendario oficial, huecos compartidos, precios o disponibilidad histórica; no cambia el downloader ni el workflow.
+
 1. Liquidez Fed/Tesoro/RRP y global (BCE, Banco de Japón, China); tipos nominales/reales, curvas, dólar/divisas.
 2. Crédito HY/IG y tecnológico, estructura de volatilidad, amplitud/concentración, rotación, flujos de ETF/fondos y CFTC.
 3. Calendarios macro, resultados y vencimientos; valoraciones y revisiones de beneficios con sello temporal; opciones/GEX, dealers, CTA, 0DTE y profundidad solo si fuente, metodología y licencia lo permiten. Marcar observado, estimado, proxy o no disponible. Precio, volumen o fortaleza relativa no equivalen a flujos.
