@@ -1,9 +1,10 @@
 import csv
+from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from auditar_historico_ajustado import ADJUSTED, EXPECTED_SOURCE, SYMBOLS, auditar
+from auditar_historico_ajustado import ADJUSTED, EXPECTED_SOURCE, SYMBOLS, auditar, comparar_calendario_2026
 
 DAYS = ("2026-12-09", "2026-12-10", "2026-12-11")
 STAMP = "2026-12-13T01:06:34+00:00"
@@ -53,6 +54,22 @@ class TestHistoricoAjustado(unittest.TestCase):
         result = auditar(self.folder)
         self.assertEqual(set(result["errores"]), {"SPY", "ASML", "AVGO"})
         self.assertNotIn("fechas_spy_ausentes", result["simbolos"]["QQQ"])
+
+    def test_detecta_hueco_comun_sin_contar_festivo(self):
+        stamp = datetime.fromisoformat("2026-01-03T02:00:00+00:00")
+        old = date(2025, 12, 31)
+        result = comparar_calendario_2026({"SPY": {old}, "QQQ": {old}}, [stamp], now=stamp)
+        self.assertEqual(result["faltan_en_todos"], ["2026-01-02"])
+        self.assertEqual(result["no_esperadas_por_simbolo"], {"SPY": [], "QQQ": []})
+        self.assertFalse(result["coincide"])
+
+    def test_cierre_anticipado_no_aparece_hasta_hora_oficial(self):
+        early = datetime.fromisoformat("2026-11-27T17:59:59+00:00")
+        close = datetime.fromisoformat("2026-11-27T18:00:00+00:00")
+        first = comparar_calendario_2026({"SPY": set()}, [early, close], now=close)
+        second = comparar_calendario_2026({"SPY": set()}, [close], now=close)
+        self.assertEqual(first["ultima_sesion_esperada"], "2026-11-25")
+        self.assertEqual(second["ultima_sesion_esperada"], "2026-11-27")
 
 
 if __name__ == "__main__":
