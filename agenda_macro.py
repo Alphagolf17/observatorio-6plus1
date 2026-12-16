@@ -5,6 +5,7 @@ import json
 
 from calendario_bce import agenda_bce, descargar_bce
 from calendario_bls import NY, agenda, descargar
+from calendario_census import agenda_census, descargar_census
 from calendario_fed_g17 import agenda_g17, descargar_g17
 
 
@@ -36,6 +37,11 @@ def _bce(desde, dias):
     return [agenda_bce(texto, datetime.now(timezone.utc))]
 
 
+def _census(desde, dias):
+    texto = descargar_census()
+    return [agenda_census(texto, datetime.now(timezone.utc))]
+
+
 def agenda_macro(desde, dias, *, loaders=None):
     if desde.utcoffset() is None or type(dias) is not int or not 1 <= dias <= 14:
         raise ValueError("Se requiere una hora con zona y un plazo de 1 a 14 días")
@@ -45,6 +51,7 @@ def agenda_macro(desde, dias, *, loaders=None):
             "bea": lambda a, d: _ics("bea", a, d),
             "fed_g17": _fed,
             "bce": _bce,
+            "census_ventas": _census,
         }
     desde = desde.astimezone(timezone.utc)
     hasta = desde + timedelta(days=dias)
