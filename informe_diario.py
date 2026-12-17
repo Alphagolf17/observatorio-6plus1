@@ -50,14 +50,14 @@ def report(multi, signal, previous=None, evaluation=None):
     lines = [f"# Observatorio 6+1 · Cierre de Nueva York del {session}", "",
              f"Semáforo **{risk['traffic_light']}** · {len(flags)}/6 señales adversas · "
              f"{len(rows)}/{len(ASSETS)} referencias.", ""]
-    lines.extend(["- " + detail for detail in flags.values()] or ["Sin alertas según estos umbrales."])
+    lines.extend(["- " + detail.replace(": ", " · ") for detail in flags.values()] or ["Sin alertas según estos umbrales."])
     if previous and previous["signal_date"] < session:
         old = active(previous)
         lines.extend(["", f"## Cambios desde la fotografía del {previous['signal_date']}", ""])
         for key in sorted(flags.keys() - old.keys()):
-            lines.append(f"- Se activa la alerta «{flags[key]}».")
+            lines.append(f"- Se activa la alerta «{flags[key]}».".replace(": ", " · "))
         for key in sorted(old.keys() - flags.keys()):
-            lines.append(f"- Deja de activarse la alerta «{old[key]}».")
+            lines.append(f"- Deja de activarse la alerta «{old[key]}».".replace(": ", " · "))
         if old.keys() == flags.keys():
             lines.append("No han cambiado las alertas activas.")
         lines.extend(["", "Entre ambas fotografías puede haber sesiones sin registro."])
@@ -78,7 +78,7 @@ def report(multi, signal, previous=None, evaluation=None):
     for symbol, points in values.items():
         short, medium = points.get("5"), points.get("20")
         if short is not None and medium is not None and short * medium < 0:
-            verb, other = ("supera", "queda por debajo de") if short > 0 else ("queda por debajo de", "supera")
+            verb, other = ("supera a", "queda por debajo de") if short > 0 else ("queda por debajo de", "supera a")
             lines.append(f"- {symbol} {verb} SPY a 5 sesiones y {other} SPY a 20.")
 
     lines.extend(["", "## Riesgo y liquidez observados", ""])

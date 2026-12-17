@@ -95,6 +95,8 @@ class StabilityTests(unittest.TestCase):
             before = change("colector.py", "print(0)")
             reviewed = change("colector.py", "print(1)")
             data = change("historico/market_SPY.csv", "fecha,precio")
+            v2 = change("registro_senales/resultados_v2.json", "{}")
+            self.assertTrue(reviewed_code(root, reviewed, v2))
             code = change("historico/colector.py", "print(2)")
             self.assertTrue(reviewed_code(root, reviewed, reviewed))
             self.assertTrue(reviewed_code(root, reviewed, data))

@@ -1,4 +1,4 @@
-name: Contraste puntual de la síntesis con fuentes oficiales
+name: Contraste del informe con fuentes oficiales y precios archivados
 
 on:
   push:
@@ -26,7 +26,32 @@ jobs:
         run: python -m unittest discover -v
       - name: Comparar las ventanas de las señales sin reescribir el histórico
         run: python registro_senales.py --comparar
-      - name: Generar una vista de la última sesión con consultas oficiales actuales
+      - name: Reproducir la transición sobre una copia de solo prueba
+        run: |
+          python - <<'PY'
+          import json, shutil, tempfile
+          from pathlib import Path
+          from datetime import date
+          import registro_senales as reg
+          from auditar_registro_senales import auditar
+          from informe_diario import archived, report
+
+          with tempfile.TemporaryDirectory() as test:
+              path = Path(test) / "registro_senales"
+              shutil.copytree(reg.DEST, path)
+              multi, signal = archived()
+              session = signal["signal_date"]
+              prices = {s: reg.read_prices(s) for s in reg.SYMBOLS}
+              rows, summary = reg.evaluate(path, prices, date.fromisoformat(session))
+              reg.atomic_json(path / reg.RESULTS_V2, rows)
+              check = auditar(path, anterior=reg.DEST, horizonte=5)
+              print(check)
+              assert check["ok"] and check["resultados"] == len(rows) == 55
+              assert not summary["missing_price_windows"]
+              assert reg.evaluate(path, prices, date.fromisoformat(session))[0] == rows
+              print("Verificadas las ventanas del registro real y su preservación.")
+          PY
+      - name: Generar el informe con la fotografía real y las consultas oficiales del momento
         run: python informe_diario.py --archivo --consultas | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Preparar fixture completo y pasarlo por el mismo punto de entrada
         run: |
