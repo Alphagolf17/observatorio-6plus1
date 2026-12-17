@@ -1,4 +1,4 @@
-name: Validar puerta de publicación sin proveedores
+name: Contraste puntual de la síntesis con fuentes oficiales
 
 on:
   push:
@@ -26,8 +26,8 @@ jobs:
         run: python -m unittest discover -v
       - name: Comparar las ventanas de las señales sin reescribir el histórico
         run: python registro_senales.py --comparar
-      - name: Comprobar la lectura de la última fotografía archivada sin consultar proveedores
-        run: python informe_diario.py --archivo | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Generar una vista de la última sesión con consultas oficiales actuales
+        run: python informe_diario.py --archivo --consultas | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Preparar fixture completo y pasarlo por el mismo punto de entrada
         run: |
           python - <<'PY'
