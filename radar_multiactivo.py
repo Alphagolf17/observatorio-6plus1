@@ -7,6 +7,7 @@ No genera operaciones de inversion.
 """
 import json
 import math
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -16,7 +17,7 @@ import yfinance as yf
 from amplitud_etf import ASIA_INSTRUMENTS, build_asia, markdown_asia
 from amplitud_etf import build as build_amplitud, markdown as markdown_amplitud
 
-from calendario_radar import META, NY, independent_close, session_end
+from calendario_radar import META, NY, independent_close, last_closed_day, session_end
 from fotografia_radar import save_session_snapshot
 from universo_radar import ASSETS, WINDOWS
 
@@ -83,6 +84,10 @@ def _close_column(data, ticker):
     return data.iloc[:, matches[0]].rename("Close")
 
 
+class EmptyDownload(ValueError):
+    """Respuesta sin filas útiles, potencialmente transitoria."""
+
+
 def download_close(ticker):
     data = yf.download(
         ticker,
@@ -96,7 +101,7 @@ def download_close(ticker):
     )
 
     if data.empty:
-        raise ValueError("Descarga vacia")
+        raise EmptyDownload("Descarga vacía")
 
     close = _close_column(data, ticker)
     index = pd.DatetimeIndex(close.index)
@@ -118,6 +123,39 @@ def download_close(ticker):
     # incluso dos filas de las que quede una sola son una serie ambigua.
     close = pd.to_numeric(close.set_axis(sessions), errors="coerce").dropna()
     return close[close.map(lambda price: math.isfinite(price) and price > 0)].sort_index()
+
+
+def transient(error):
+    """Solo fallos de transporte, cuota temporal o descargas vacías."""
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if status is not None:
+        return status in (408, 429, 500, 502, 503, 504)
+    return (isinstance(error, (EmptyDownload, TimeoutError, ConnectionError))
+            or type(error).__name__ in {"YFRateLimitError", "ReadTimeout", "ConnectTimeout"})
+
+
+def download_core(ticker, reference, now, retries):
+    """Reintentos acotados solo del símbolo pendiente. Nunca cambia proveedor ni corte."""
+    expected = last_closed_day(ticker, now) if ticker in META else reference
+    end = session_end(ticker, reference)
+    for attempt, delay in enumerate((5, 20, None), 1):
+        try:
+            close = download_close(ticker)
+        except Exception as error:
+            if delay is None or sum(retries.values()) >= 6 or not transient(error):
+                raise
+            cause = type(error).__name__
+        else:
+            if end is None or end > now or expected is None:
+                return close
+            if pd.Timestamp(reference) in close.index and pd.Timestamp(expected) in close.index:
+                return close
+            if delay is None or sum(retries.values()) >= 6:
+                return close  # La validación normal identifica el cierre ausente.
+            cause = "cierre pendiente"
+        retries[ticker] += 1
+        print(f"Reintento {attempt}/2 de {ticker} en {delay}s ({cause})", flush=True)
+        time.sleep(delay)
 
 
 def ranking_close(close, ticker, reference, now):
@@ -158,9 +196,10 @@ def main():
     warnings = []
     market_closes = {}
 
+    retries = dict.fromkeys(ASSETS, 0)
     for ticker in ASSETS:
         try:
-            close = download_close(ticker)
+            close = download_core(ticker, reference, now, retries)
             if ticker in META:
                 prices = {stamp.date(): float(value) for stamp, value in close.items()}
                 market_closes[ticker] = independent_close(ticker, prices, now)
@@ -176,10 +215,19 @@ def main():
             if market_closes[ticker]["status"] == "missing":
                 market_closes[ticker]["status"] = "unavailable"
 
+    # Incluso cuando falta SPY el resumen de Actions puede explicar el fallo.
+    status = {
+        "reference_close_date": reference.isoformat(),
+        "expected": len(ASSETS),
+        "missing": sorted(ASSETS.keys() - histories.keys()),
+        "retries": {s: n for s, n in retries.items() if n},
+        "independent_closes": {s: {"status": p["status"], "observed_day": p["observed_day"],
+                                    "expected_day": p["expected_day"]}
+                               for s, p in market_closes.items()},
+    }
+    save_json(OUT / "estado_descargas.json", status)
     if "SPY" not in histories:
-        raise SystemExit(
-            "SPY no disponible para la fecha de referencia"
-        )
+        raise SystemExit("SPY no disponible para la fecha de referencia tras validar la descarga")
 
     benchmark = histories["SPY"]
     results = []
