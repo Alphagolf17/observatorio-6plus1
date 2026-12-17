@@ -782,5 +782,53 @@
     "smh_minus_spy_pp": 1.294,
     "method": "cierre posterior al registro hasta cierre tras h sesiones",
     "limitations": "No equivale a operación ejecutable. Sin dividendos ni costes."
+  },
+  "2026-11-13_20": {
+    "signal_date": "2026-11-13",
+    "recorded_at_utc": "2026-11-14T07:32:01.277522+00:00",
+    "entry_date": "2026-11-16",
+    "evaluation_date": "2026-12-15",
+    "horizon_sessions": 20,
+    "returns_pct_unadjusted": {
+      "SPY": -6.9437,
+      "QQQ": -5.3223,
+      "SMH": -11.3271
+    },
+    "qqq_minus_spy_pp": 1.6214,
+    "smh_minus_spy_pp": -4.3834,
+    "method": "cierre posterior al registro hasta cierre tras h sesiones",
+    "limitations": "No equivale a operación ejecutable. Sin dividendos ni costes."
+  },
+  "2026-11-30_10": {
+    "signal_date": "2026-11-30",
+    "recorded_at_utc": "2026-12-01T10:17:03.203338+00:00",
+    "entry_date": "2026-12-02",
+    "evaluation_date": "2026-12-16",
+    "horizon_sessions": 10,
+    "returns_pct_unadjusted": {
+      "SPY": -5.7805,
+      "QQQ": -4.1005,
+      "SMH": -5.0788
+    },
+    "qqq_minus_spy_pp": 1.68,
+    "smh_minus_spy_pp": 0.7017,
+    "method": "cierre posterior al registro hasta cierre tras h sesiones",
+    "limitations": "No equivale a operación ejecutable. Sin dividendos ni costes."
+  },
+  "2026-12-07_5": {
+    "signal_date": "2026-12-07",
+    "recorded_at_utc": "2026-12-08T08:33:13.104290+00:00",
+    "entry_date": "2026-12-09",
+    "evaluation_date": "2026-12-16",
+    "horizon_sessions": 5,
+    "returns_pct_unadjusted": {
+      "SPY": -3.9462,
+      "QQQ": -2.2564,
+      "SMH": -0.7963
+    },
+    "qqq_minus_spy_pp": 1.6898,
+    "smh_minus_spy_pp": 3.1499,
+    "method": "cierre posterior al registro hasta cierre tras h sesiones",
+    "limitations": "No equivale a operación ejecutable. Sin dividendos ni costes."
   }
 }
