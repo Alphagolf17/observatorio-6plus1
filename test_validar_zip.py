@@ -96,6 +96,34 @@ class ZipTests(unittest.TestCase):
         self.assertEqual(self.run_bundle(), {"status": "verified_candidate", "session": SESSION,
                                              "series": 13, "covered_assets": 20})
 
+    def test_v2_validates_same_day_and_rejects_shift_or_missing_file(self):
+        def correct(files):
+            files["output/registro_senales_resumen.json"].update(
+                evaluation_version=2, results_file="resultados_v2.json", matured_outcomes=1)
+            stamp = "2026-11-25T18:00:00Z"
+            files["registro_senales/senal_2026-11-24.json"] = {
+                "signal_date": "2026-11-24", "recorded_at_utc": stamp}
+            files["registro_senales/resultados_v2.json"] = {"2026-11-24_5": {
+                "signal_date": "2026-11-24", "recorded_at_utc": stamp,
+                "evaluation_version": 2, "horizon_sessions": 5,
+                "entry_date": "2026-11-25", "evaluation_date": SESSION}}
+
+        self.assertEqual(self.run_bundle(correct)["session"], SESSION)
+
+        def shifted(files):
+            correct(files)
+            files["registro_senales/resultados_v2.json"]["2026-11-24_5"]["entry_date"] = "2026-11-27"
+
+        with self.assertRaisesRegex(InvalidBundle, "Ventana v2"):
+            self.run_bundle(shifted)
+
+        def missing(files):
+            correct(files)
+            del files["registro_senales/resultados_v2.json"]
+
+        with self.assertRaises(InvalidBundle):
+            self.run_bundle(missing)
+
     def test_rejects_inconsistent_independent_price_for_same_session(self):
         for ticker in ("GLD", "BTC-USD"):
             with self.subTest(ticker=ticker):

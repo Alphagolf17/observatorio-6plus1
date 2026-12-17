@@ -5,7 +5,7 @@ import json
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from registro_senales import HORIZONS
+from registro_senales import HORIZONS, RESULTS_V2, closing_window
 
 
 def _unique_object(pairs):
@@ -38,7 +38,7 @@ def _utc(value):
     return stamp
 
 
-def _read_directory(path):
+def _read_directory(path, version, *, before_migration=False):
     photos, outcomes, errors = {}, {}, []
     for file in sorted(path.glob("senal_????-??-??.json")):
         try:
@@ -58,10 +58,13 @@ def _read_directory(path):
     if not photos:
         errors.append("no hay fotografías válidas")
 
+    filename = RESULTS_V2 if version == 2 else "resultados.json"
+    if before_migration and not (path / filename).exists():
+        return photos, outcomes, errors
     try:
-        outcomes = _object((path / "resultados.json").read_bytes())
+        outcomes = _object((path / filename).read_bytes())
     except (ValueError, OSError) as exc:
-        errors.append(f"resultados.json: {exc}")
+        errors.append(f"{filename}: {exc}")
     for key, row in outcomes.items():
         try:
             day = _date(row["signal_date"])
@@ -73,7 +76,12 @@ def _read_directory(path):
             recorded = _utc(row["recorded_at_utc"])
             if recorded != photos[str(day)][0]:
                 raise ValueError("sello distinto al de la fotografía")
-            if not recorded.date() < _date(row["entry_date"]) < _date(row["evaluation_date"]):
+            if version == 2:
+                window = closing_window(recorded, horizon)
+                if (row.get("evaluation_version") != 2 or row["entry_date"] != window[0]
+                        or row["evaluation_date"] != window[-1]):
+                    raise ValueError("ventana distinta del primer cierre NY y su horizonte")
+            elif not recorded.date() < _date(row["entry_date"]) < _date(row["evaluation_date"]):
                 raise ValueError("fechas de registro, entrada o evaluación incoherentes")
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             errors.append(f"{key}: {exc}")
@@ -112,18 +120,32 @@ def _cobertura(photos, outcomes, horizon):
     }
 
 
-def auditar(path, *, anterior=None, horizonte=None):
+def auditar(path, *, anterior=None, horizonte=None, version=None):
     """Contrasta fechas y pertenencia; opcionalmente compara una copia anterior fiable.
 
     Se permite añadir registros, no eliminar ni reescribir los ya observados.
-    La comparación no recalcula retornos, sesiones ni autenticidad de la copia.
+    En v2 se comprueban las sesiones. No se recalculan precios ni retornos.
     """
     if horizonte is not None and (type(horizonte) is not int or horizonte not in HORIZONS):
         raise ValueError("Horizonte no registrado")
-    photos, outcomes, errors = _read_directory(Path(path))
+    path = Path(path)
+    if version is None:
+        v2 = (path / RESULTS_V2).exists() or (anterior and (Path(anterior) / RESULTS_V2).exists())
+        version = 2 if v2 else 1
+    if version not in (1, 2):
+        raise ValueError("Versión de resultados desconocida")
+    photos, outcomes, errors = _read_directory(path, version)
     old_photos, old_outcomes = {}, {}
     if anterior is not None:
-        old_photos, old_outcomes, old_errors = _read_directory(Path(anterior))
+        anterior = Path(anterior)
+        old_photos, old_outcomes, old_errors = _read_directory(
+            anterior, version, before_migration=version == 2 and (anterior / "resultados.json").is_file()
+        )
+        legacy = anterior / "resultados.json"
+        if version == 2 and legacy.is_file():
+            frozen = path / "resultados.json"
+            if not frozen.is_file() or frozen.read_bytes() != legacy.read_bytes():
+                errors.append("resultados.json: legado modificado o ausente")
         errors.extend(f"copia anterior: {e}" for e in old_errors)
         for day, photo in old_photos.items():
             current = photos.get(day)
@@ -134,6 +156,7 @@ def auditar(path, *, anterior=None, horizonte=None):
                 errors.append(f"{key}: resultado anterior modificado o ausente")
     return {
         "ok": not errors,
+        "version": version,
         "fotografias": len(photos),
         "resultados": len(outcomes),
         "fotografias_anteriores": len(old_photos),
@@ -149,8 +172,9 @@ def main():
     parser.add_argument("--registro", type=Path, default=Path("registro_senales"))
     parser.add_argument("--anterior", type=Path, help="registro extraído de un commit anterior fiable")
     parser.add_argument("--horizonte", type=int, choices=HORIZONS, help="audita cobertura sin medir retornos")
+    parser.add_argument("--version", type=int, choices=(1, 2), help="por defecto v2 cuando existe")
     args = parser.parse_args()
-    result = auditar(args.registro, anterior=args.anterior, horizonte=args.horizonte)
+    result = auditar(args.registro, anterior=args.anterior, horizonte=args.horizonte, version=args.version)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0 if result["ok"] else 1
 
