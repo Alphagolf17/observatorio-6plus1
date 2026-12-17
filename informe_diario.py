@@ -1,0 +1,180 @@
+"""Resumen de mercado del Observatorio. Solo el ZIP validado representa producción."""
+import argparse
+from datetime import date
+import json
+from pathlib import Path
+
+from contexto_oficial import context
+from universo_radar import ASSETS, WINDOWS
+
+
+OUT = Path("output")
+HISTORY = Path("historico_multiactivo")
+SIGNALS = Path("registro_senales")
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def fmt(number, decimals=2):
+    if number is None:
+        return "—"
+    return f"{number:+.{decimals}f}".replace(".", ",")
+
+
+def pair(multi, section, ticker):
+    data = multi.get(section, {})
+    if data.get("reference_close_date") != multi["reference_close_date"]:
+        return {}
+    windows = data.get("pairs", {}).get(ticker + "/SPY", {}).get("windows", {})
+    return {n: point["difference_pp"] for n, point in windows.items()
+            if point.get("status") == "available" and point.get("end_date") == multi["reference_close_date"]}
+
+
+def active(signal):
+    return {r["signal"]: r["detail"] for r in signal["signals"] if r["risk"]}
+
+
+def report(multi, signal, previous=None, evaluation=None):
+    session = multi["reference_close_date"]
+    rows = {r["symbol"]: r for r in multi["assets"]}
+    risk = signal["risk_assessment"]
+    if (signal["signal_date"] != session or multi["benchmark"] != "SPY"
+            or set(rows) != set(ASSETS) or len(multi["assets"]) != len(ASSETS)
+            or multi["coverage"] != {"valid": len(ASSETS), "expected": len(ASSETS)}
+            or any(r["date"] != session for r in rows.values())
+            or risk["available_signals"] != 6 or risk["traffic_light"] == "sin_datos"):
+        raise ValueError("Se necesita una sesión común completa")
+    flags = active(signal)
+    lines = [f"# Observatorio 6+1 · Cierre de Nueva York del {session}", "",
+             f"Semáforo **{risk['traffic_light']}** · {len(flags)}/6 señales adversas · "
+             f"{len(rows)}/{len(ASSETS)} referencias.", ""]
+    lines.extend(["- " + detail.replace(": ", " · ") for detail in flags.values()] or ["Sin alertas según estos umbrales."])
+    if previous and previous["signal_date"] < session:
+        old = active(previous)
+        lines.extend(["", f"## Cambios desde la fotografía del {previous['signal_date']}", ""])
+        for key in sorted(flags.keys() - old.keys()):
+            lines.append(f"- Se activa la alerta «{flags[key]}».".replace(": ", " · "))
+        for key in sorted(old.keys() - flags.keys()):
+            lines.append(f"- Deja de activarse la alerta «{old[key]}».".replace(": ", " · "))
+        if old.keys() == flags.keys():
+            lines.append("No han cambiado las alertas activas.")
+        lines.extend(["", "Entre ambas fotografías puede haber sesiones sin registro."])
+
+    lines.extend(["", "## Fortaleza frente a SPY", "",
+                  "| Referencia | 5 sesiones | 20 sesiones | 60 sesiones |",
+                  "|---|---:|---:|---:|"])
+    values = {s: rows[s]["relative_vs_spy_pp"] for s in ("QQQ", "SMH", "GLD", "BTC-USD")}
+    for s in ("RSP", "SOXX", "EWJ", "INDA"):
+        section = "supplemental_etf_" + ("asia" if s in ("EWJ", "INDA") else "breadth")
+        values[s] = pair(multi, section, s)
+    for symbol in ("RSP", "QQQ", "SMH", "SOXX", "GLD", "BTC-USD", "EWJ", "INDA"):
+        cells = [fmt(values[symbol].get(str(n))) for n in WINDOWS]
+        lines.append("| " + " | ".join([symbol, *cells]) + " |")
+    lines.extend(["", "Diferencia en puntos porcentuales sobre precios ajustados de Yahoo. "
+                  "Una raya indica falta de datos comparables. Los ETF de Asia cotizan en EE. UU. "
+                  "El día UTC de BTC termina después del cierre bursátil de la misma fecha.", ""])
+    for symbol, points in values.items():
+        short, medium = points.get("5"), points.get("20")
+        if short is not None and medium is not None and short * medium < 0:
+            verb, other = ("supera a", "queda por debajo de") if short > 0 else ("queda por debajo de", "supera a")
+            lines.append(f"- {symbol} {verb} SPY a 5 sesiones y {other} SPY a 20.")
+
+    lines.extend(["", "## Riesgo y liquidez observados", ""])
+    for key, name, unit in (("VIXCLS", "VIX", "puntos"), ("BAMLH0A0HYM2", "Diferencial de alto rendimiento", "pp"),
+                            ("DFII10", "Tipo real de EE. UU. a 10 años", "%"), ("DTWEXBGS", "Dólar amplio", "puntos")):
+        point = signal.get("macro_latest", {}).get(key)
+        if point:
+            value = f"{point['value']:.2f}".replace(".", ",")
+            lines.append(f"- {name} · {value} {unit} · {point['date']}")
+    proxy = signal.get("liquidity_proxy") or {}
+    if proxy.get("available"):
+        change = fmt(proxy["change_4_weekly_observations_usd_billions"], 3)
+        lines.append(f"- Liquidez estimada de la Fed · {change} miles de millones USD en cuatro "
+                     f"intervalos semanales · {proxy['date']}")
+    lines.extend(["", "Fechas de observación de FRED. Los datos pueden publicarse después y revisarse."])
+    if evaluation and evaluation.get("evaluation_version") == 2 and evaluation["latest_signal_date"] == session:
+        counts = evaluation["by_horizon"]
+        lines.extend(["", "## Seguimiento de señales", "",
+                      f"Evaluaciones a 5, 10 y 20 sesiones desde el primer cierre posterior al registro "
+                      f"· {counts['5']}, {counts['10']} y {counts['20']}. "
+                      f"Pendientes de vencimiento · {evaluation['pending']}. "
+                      f"Con precios incompletos · {len(evaluation['missing_price_windows'])}."])
+    lines.extend(["", "Diagnóstico descriptivo. Las ventanas se solapan y el color no estima una probabilidad."])
+    return lines
+
+
+def archived(before=None):
+    for path in sorted(HISTORY.glob("clasificacion_????-??-??.json"), reverse=True):
+        day = path.stem[-10:]
+        if before and day >= before:
+            continue
+        photo = SIGNALS / f"senal_{day}.json"
+        if photo.is_file():
+            multi = read(path)
+            if multi["reference_close_date"] == day and multi["coverage"]["valid"] == len(ASSETS):
+                return multi, read(photo)
+    return None, None
+
+
+def incident():
+    lines = ["# Publicación incompleta", "",
+             "No hay un nuevo ZIP validado en este intento. Mantener el último ZIP válido con su fecha."]
+    path = OUT / "estado_descargas.json"
+    if path.is_file():
+        state = read(path)
+        session = date.fromisoformat(state["reference_close_date"]).isoformat()
+        lines.extend(["", f"Sesión buscada · {session}"])
+        if state["missing"]:
+            lines.append("Referencias ausentes en el radar · " + ", ".join(state["missing"]))
+        for symbol, point in state["independent_closes"].items():
+            if point["status"] != "expected_day_present":
+                lines.append(f"{symbol} · Último día observado {point['observed_day'] or 'desconocido'}, "
+                             f"esperado {point['expected_day'] or 'desconocido'}.")
+        lines.append(f"Reintentos adicionales · {sum(state['retries'].values())}.")
+        _, prior = archived(before=session)
+        if prior:
+            lines.append(f"Fotografía completa anterior guardada · {prior['signal_date']}.")
+    lines.extend(["", "Consultar el paso fallido. No utilizar el semáforo de esta ejecución."])
+    return lines
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--archivo", action="store_true", help="leer la última fotografía completa")
+    mode.add_argument("--diario", action="store_true", help="crear la síntesis del ZIP candidato")
+    mode.add_argument("--incidencia", action="store_true", help="informar de fallos sin publicar datos parciales")
+    parser.add_argument("--consultas", action="store_true", help="añadir consultas oficiales actuales")
+    args = parser.parse_args()
+    if args.incidencia:
+        print("\n\n".join(line for line in incident() if line))
+        return
+    if args.archivo:
+        multi, signal = archived()
+        if not signal:
+            raise SystemExit("No se encontró una fotografía completa")
+        evaluation = None
+    else:
+        multi = read(OUT / "radar_multiactivo.json")
+        signal = read(OUT / "radar_6plus1.json")
+        signal["signal_date"] = signal["market_data"]["SPY"]["date"]
+        evaluation = read(OUT / "registro_senales_resumen.json")
+    _, previous = archived(before=multi["reference_close_date"])
+    lines = report(multi, signal, previous, evaluation)
+    if args.consultas:
+        lines.extend(["", *context()])
+    text = "\n".join(lines) + "\n"
+    if args.archivo:
+        print("**Lectura de archivo.** Las consultas opcionales corresponden al momento de lectura.\n")
+        print(text)
+    else:
+        target = OUT / "informe_diario.md"
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(target)
+
+
+if __name__ == "__main__":
+    main()

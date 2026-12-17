@@ -4,7 +4,7 @@ Fuente: [Daily Treasury Statement, tabla I](https://fiscaldata.treasury.gov/data
 
 `python tga_diario.py respuesta-dts.json --retrieved-at <captura-ISO-8601-con-zona>`
 
-Consulta directa: `python tga_diario.py --latest` consulta una ventana de 14 días naturales sin credenciales y registra la hora real de captura. No rellena días ausentes, no se ejecuta en el workflow y no añade señales.
+Consulta directa: `python tga_diario.py --latest` consulta una ventana de 14 días naturales sin credenciales y registra la hora real de captura. No rellena días ausentes, aporta al informe diario la dirección frente al parte anterior cuando hay dos observaciones y no añade señales. La consulta opcional está aislada del ZIP obligatorio.
 
 Entrada: respuesta completa de `/v1/accounting/dts/operating_cash_balance`, sin filtrar por nombre de cuenta. Para plazos largos, usar ventanas acotadas o implementar paginación completa, no combinar páginas parciales. La unidad son millones de USD.
 

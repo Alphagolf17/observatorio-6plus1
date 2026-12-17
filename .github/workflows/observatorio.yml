@@ -62,6 +62,11 @@ jobs:
           python validacion_6plus1.py
           python sensibilidad_6plus1.py
 
+      # Fuera del paso con claves. Un suplemento nunca concede permiso de publicación.
+      - name: Preparar informe de cierre y contexto oficial opcional
+        continue-on-error: true
+        run: timeout 55s python informe_diario.py --diario --consultas
+
       - name: Verificar y congelar resultados antes de publicar
         env:
           CORTE_UTC: ${{ steps.corte.outputs.utc }}
@@ -92,3 +97,20 @@ jobs:
       - name: Conservar historicos y senales solo tras subir el ZIP
         if: ${{ success() && github.ref == 'refs/heads/main' }}
         run: bash persistir_publicacion.sh persistir "$RUNNER_TEMP/observatorio_publicable"
+
+
+      - name: Mostrar el informe solo tras confirmar la publicación
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        run: |
+          file="$RUNNER_TEMP/observatorio_publicable/output/informe_diario.md"
+          if [[ -s "$file" ]]; then
+            cat "$file" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Consultar el ZIP validado. La síntesis opcional no está disponible." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Explicar el fallo sin publicar el ZIP ni adelantar el histórico
+        if: ${{ failure() }}
+        continue-on-error: true
+        run: python informe_diario.py --incidencia | tee -a "$GITHUB_STEP_SUMMARY"

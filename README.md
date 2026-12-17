@@ -9,5 +9,13 @@ El [workflow diario](.github/workflows/observatorio.yml) recopila cinco series d
 
 Abrir **Actions → Observatorio 6+1** para verificar conclusión, rama y artefacto. Para consumir el ZIP no basta con que el colector marque complete: verificar inventario, fecha del radar, cobertura y diagnóstico tal como define la hoja de ruta. No usar parciales como resultados nuevos. Los precios del radar son referencias de cierre y no necesariamente en EUR; las observaciones macro pueden tener retraso y revisiones. Reservar el laboratorio para pruebas reproducibles fuera de producción. No guardar claves, datos personales o series sin derecho de redistribución en el repositorio ni en artefactos innecesarios.
 
+## Informe diario
+
+Abrir el resumen de la última ejecución correcta de [Observatorio 6+1](https://github.com/Alphagolf17/observatorio-6plus1/actions/workflows/observatorio.yml) en `main` o buscar `output/informe_diario.md` dentro del ZIP. La síntesis compara alertas con la foto anterior, muestra fuerza relativa a 5, 20 y 60 sesiones, fechas macro y cobertura de evaluaciones. El apartado oficial añade los cambios del saldo del Tesoro y de los balances del Eurosistema, Japón y China por separado. La agenda usa la hora de Madrid. Cada fuente puede quedar sin verificar sin bloquear el resto.
+
+Para leer el último cierre archivado sin red, ejecutar `python informe_diario.py --archivo`. Añadir `--consultas` solo para superponer información oficial del momento de consulta. No usar ese contexto posterior como evidencia de una señal antigua.
+
+Ante un fallo, el resumen de Actions indica la incidencia y el ZIP oficial se mantiene sin actualizar. Los reintentos de Yahoo se limitan a dos por referencia y seis en total. Si falta un día del registro, recuperar sus precios no crea una alerta retroactiva.
+
 ## Desarrollo y configuración
 Instalar las dependencias del repositorio y ejecutar `python -m unittest discover -v` para probar cambios de código. Configurar `ALPHAVANTAGE_API_KEY` y `FRED_API_KEY` como secretos de Actions cuando corresponda; nunca usar valores reales en pruebas locales publicables. Las ramas de investigación no deben escribir históricos en `main`.

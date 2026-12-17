@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from unittest import TestCase
+from unittest.mock import patch
 
-from calendario_bls import agenda, eventos_ics
+from calendario_bls import FUENTE, agenda, descargar, eventos_ics
 
 
 def ics(*eventos):
@@ -13,6 +14,19 @@ def evento(uid, local, tz="US-Eastern"):
 
 
 class CalendarioBLS(TestCase):
+    @patch("calendario_bls.urlopen")
+    def test_identifica_el_cliente_y_rechaza_redirecciones(self, get):
+        response = get.return_value.__enter__.return_value
+        response.read.return_value = b"calendar"
+        response.geturl.return_value = FUENTE
+        self.assertEqual(descargar(), "calendar")
+        request = get.call_args.args[0]
+        self.assertEqual(request.full_url, FUENTE)
+        self.assertIn("Observatorio-6plus1", request.get_header("User-agent"))
+        response.geturl.return_value = "https://example.com/otro"
+        with self.assertRaises(ValueError):
+            descargar()
+
     def test_horas_de_invierno_y_semanas_dst_desfasadas(self):
         for dia, esperado_utc, esperado_madrid in (
             ("20261215", "13:30", "14:30"),
