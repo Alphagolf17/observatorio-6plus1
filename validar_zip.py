@@ -12,6 +12,7 @@ from zlib import error as ZlibError
 from calendario_radar import META, last_closed_day, session_end
 from fotografia_radar import asset_symbols
 from universo_radar import ASSETS, WINDOWS
+from registro_senales import RESULTS_V2, closing_window
 
 MARKETS = ("SPY", "QQQ", "SMH", "ASML", "AVGO")
 MACRO = ("WALCL", "WTREGEN", "RRPONTSYD", "DGS10", "DFII10",
@@ -276,6 +277,22 @@ def verify(zippath, expected_day, expected_assets=len(ASSETS)):
             snap = document(z, f"registro_senales/senal_{expected_day}.json")
             need(signals["latest_signal_date"] == snap["signal_date"] == expected_day,
                  "Registro de señales no corresponde al cierre")
+            if signals.get("evaluation_version") == 2:
+                need(signals["results_file"] == RESULTS_V2, "Archivo de evaluación v2 incorrecto")
+                rows = document(z, "registro_senales/" + RESULTS_V2)
+                need(isinstance(rows, dict) and len(rows) == signals["matured_outcomes"],
+                     "Número de evaluaciones v2 incorrecto")
+                for key, row in rows.items():
+                    horizon = row["horizon_sessions"]
+                    signal = day(row["signal_date"]).isoformat()
+                    original = document(z, f"registro_senales/senal_{signal}.json")
+                    stamp = utc(original["recorded_at_utc"])
+                    window = closing_window(stamp, horizon)
+                    need(key == f"{signal}_{horizon}" and row["evaluation_version"] == 2
+                         and stamp == utc(row["recorded_at_utc"])
+                         and row["entry_date"] == window[0]
+                         and row["evaluation_date"] == window[-1] <= expected_day,
+                         f"Ventana v2 incoherente: {key}")
             return {"status": "verified_candidate", "session": expected_day,
                     "series": len(series), "covered_assets": len(ids)}
     except InvalidBundle:

@@ -1,15 +1,19 @@
-
 """Observatorio 6+1: registro y evaluación prospectiva.
 
 No genera órdenes de inversión.
 No modifica las fotografías históricas ya registradas.
 """
 
+import argparse
 import csv
 import json
-from datetime import date, datetime, timezone
+import math
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from calendario_radar import FERIADOS, NY, session_end
+
+RESULTS_V2 = "resultados_v2.json"
 OUT = Path("output")
 DEST = Path("registro_senales")
 HORIZONS = (5, 10, 20)
@@ -22,9 +26,10 @@ def utc_now():
 
 
 def parse_time(value):
-    return datetime.fromisoformat(
-        value.replace("Z", "+00:00")
-    ).astimezone(timezone.utc)
+    stamp = datetime.fromisoformat(value)
+    if stamp.utcoffset() is None:
+        raise ValueError("Hora de registro sin zona")
+    return stamp.astimezone(timezone.utc)
 
 
 def atomic_json(path, data):
@@ -50,7 +55,9 @@ def read_prices(symbol):
             day = date.fromisoformat(row["date"]).isoformat()
             close = float(row["close"])
 
-            if close <= 0:
+            if day in result:
+                raise ValueError(f"Sesión duplicada: {symbol} {day}")
+            if not math.isfinite(close) or close <= 0:
                 raise ValueError(
                     f"Precio inválido: {symbol} {day}"
                 )
@@ -58,6 +65,98 @@ def read_prices(symbol):
             result[day] = close
 
     return result
+
+
+def closing_window(recorded_at, horizon, *, through=None):
+    """Cierres de NY desde el primero estrictamente posterior, ambos extremos incluidos."""
+    if recorded_at.utcoffset() is None or horizon not in HORIZONS:
+        raise ValueError("Se requiere registro con zona y horizonte conocido")
+    day = recorded_at.astimezone(NY).date()
+    dates = []
+    while len(dates) <= horizon:
+        if through is not None and day > through:
+            return None
+        if day.year not in FERIADOS:
+            raise ValueError(f"Calendario NY sin verificar para {day.year}")
+        end = session_end("SPY", day)
+        if end is not None and end > recorded_at:
+            dates.append(day.isoformat())
+        day += timedelta(days=1)
+    return dates
+
+
+def evaluate(archive, prices, through):
+    """Mantiene los resultados ya congelados. Un hueco nunca desplaza la ventana."""
+    path = archive / RESULTS_V2
+    outcomes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    pending, gaps = 0, []
+    snapshots = sorted(archive.glob("senal_????-??-??.json"))
+    for snapshot in snapshots:
+        record = json.loads(snapshot.read_text(encoding="utf-8"))
+        day, stamp = record["signal_date"], record["recorded_at_utc"]
+        at = parse_time(stamp)
+        if snapshot.stem != f"senal_{day}" or at.date() < date.fromisoformat(day):
+            raise ValueError(f"Registro incoherente en {snapshot.name}")
+        for h in HORIZONS:
+            key = f"{day}_{h}"
+            if key in outcomes:
+                continue
+            dates = closing_window(at, h, through=through)
+            if dates is None:
+                pending += 1
+                continue
+            if any(d not in prices[s] for s in SYMBOLS for d in dates):
+                gaps.append(key)
+                continue
+            first, last = dates[0], dates[-1]
+            returns = {s: round(100 * (prices[s][last] / prices[s][first] - 1), 4)
+                       for s in SYMBOLS}
+            outcomes[key] = {
+                "evaluation_version": 2,
+                "signal_date": day,
+                "recorded_at_utc": stamp,
+                "entry_date": first,
+                "evaluation_date": last,
+                "horizon_sessions": h,
+                "returns_pct_unadjusted": returns,
+                "qqq_minus_spy_pp": round(returns["QQQ"] - returns["SPY"], 4),
+                "smh_minus_spy_pp": round(returns["SMH"] - returns["SPY"], 4),
+                "method": "primer cierre NY posterior al instante de registro, luego h sesiones",
+                "limitations": "Sin dividendos, costes ni ejecución. Ventanas potencialmente solapadas.",
+            }
+
+    # El archivo antiguo queda congelado. La comparación solo incluye claves comunes.
+    old_path = archive / "resultados.json"
+    old = json.loads(old_path.read_text(encoding="utf-8")) if old_path.exists() else {}
+    shared = outcomes.keys() & old.keys()
+
+    def sign(row):
+        value = row["returns_pct_unadjusted"]["SPY"]
+        return (value > 0) - (value < 0)
+
+    return outcomes, {
+        "evaluation_version": 2,
+        "results_file": RESULTS_V2,
+        "total_snapshots": len(snapshots),
+        "matured_outcomes": len(outcomes),
+        "pending": pending,
+        "missing_price_windows": gaps,
+        "by_horizon": {str(h): sum(row["horizon_sessions"] == h for row in outcomes.values())
+                       for h in HORIZONS},
+        "comparison_v1": {
+            "legacy": len(old), "common": len(shared),
+            "different_entry": sum(outcomes[k]["entry_date"] != old[k]["entry_date"] for k in shared),
+            "different_spy_sign": sum(sign(outcomes[k]) != sign(old[k]) for k in shared),
+        },
+    }
+
+
+def preview():
+    """Reproduce la transición sobre el histórico persistido sin escribir archivos."""
+    prices = {s: read_prices(s) for s in SYMBOLS}
+    last = max(set.intersection(*(set(p) for p in prices.values())))
+    _, report = evaluate(DEST, prices, date.fromisoformat(last))
+    print(json.dumps({"through": last, **report}, ensure_ascii=False))
 
 
 def main():
@@ -152,8 +251,8 @@ def main():
             "radar_generated_at_utc":
                 radar["generated_at_utc"],
             "type": "observacion_no_operativa",
-            "evaluation_method":
-                "primer_cierre_posterior_al_registro",
+            "evaluation_version": 2,
+            "evaluation_method": "primer_cierre_ny_posterior_al_instante_de_registro",
             "risk_assessment": assessment,
             "signals": signals,
             "market_data": {
@@ -178,126 +277,19 @@ def main():
         atomic_json(snapshot, frozen)
         created = True
 
-    outcomes_path = DEST / "resultados.json"
-
-    outcomes = (
-        json.loads(
-            outcomes_path.read_text(
-                encoding="utf-8"
-            )
-        )
-        if outcomes_path.exists()
-        else {}
-    )
-
-    positions = {
-        d: i
-        for i, d in enumerate(common_dates)
-    }
-
-    # Evaluar señales históricas cuando maduren.
-    for path in sorted(
-        DEST.glob("senal_????-??-??.json")
-    ):
-        recorded = json.loads(
-            path.read_text(
-                encoding="utf-8"
-            )
-        )
-
-        d = recorded["signal_date"]
-
-        if d not in positions:
-            continue
-
-        recorded_at = parse_time(
-            recorded["recorded_at_utc"]
-        )
-
-        # Primera sesión posterior a la fecha de registro.
-        entry_idx = next(
-            (
-                i
-                for i, day in enumerate(common_dates)
-                if date.fromisoformat(day)
-                > recorded_at.date()
-            ),
-            None,
-        )
-
-        if entry_idx is None:
-            continue
-
-        entry_date = common_dates[entry_idx]
-
-        for h in HORIZONS:
-            key = f"{d}_{h}"
-
-            # No modificar evaluaciones existentes.
-            if key in outcomes:
-                continue
-
-            # Horizonte desde el cierre de entrada.
-            exit_idx = entry_idx + h
-
-            if exit_idx >= len(common_dates):
-                continue
-
-            exit_date = common_dates[exit_idx]
-
-            returns = {
-                s: round(
-                    (
-                        prices[s][exit_date]
-                        / prices[s][entry_date]
-                        - 1
-                    ) * 100,
-                    4,
-                )
-                for s in SYMBOLS
-            }
-
-            outcomes[key] = {
-                "signal_date": d,
-                "recorded_at_utc":
-                    recorded["recorded_at_utc"],
-                "entry_date": entry_date,
-                "evaluation_date": exit_date,
-                "horizon_sessions": h,
-                "returns_pct_unadjusted": returns,
-                "qqq_minus_spy_pp": round(
-                    returns["QQQ"] - returns["SPY"],
-                    4,
-                ),
-                "smh_minus_spy_pp": round(
-                    returns["SMH"] - returns["SPY"],
-                    4,
-                ),
-                "method":
-                    "cierre posterior al registro "
-                    "hasta cierre tras h sesiones",
-                "limitations":
-                    "No equivale a operación ejecutable. "
-                    "Sin dividendos ni costes.",
-            }
-
-    atomic_json(outcomes_path, outcomes)
-
-    snapshots = list(
-        DEST.glob("senal_????-??-??.json")
-    )
+    outcomes, summary = evaluate(DEST, prices, date.fromisoformat(signal_date))
+    atomic_json(DEST / RESULTS_V2, outcomes)
 
     report = {
+        **summary,
         "latest_signal_date": signal_date,
         "new_snapshot_created": created,
-        "total_snapshots": len(snapshots),
-        "matured_outcomes": len(outcomes),
         "risk_score":
             assessment["risk_score_0_100"],
         "traffic_light":
             assessment["traffic_light"],
         "evaluation_method":
-            "primer cierre posterior al registro",
+            "primer cierre NY posterior al instante de registro",
         "limitations":
             "Evaluación descriptiva. "
             "No demuestra ventaja predictiva.",
@@ -317,4 +309,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--comparar", action="store_true", help=preview.__doc__)
+    if parser.parse_args().comparar:
+        preview()
+    else:
+        main()
