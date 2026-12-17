@@ -33,7 +33,7 @@ class DailyTests(unittest.TestCase):
         self.assertIn("Deja de activarse la alerta «Riesgo anterior»", text)
         self.assertIn("| SOXX | -0,50 | — | — |", text)
         self.assertIn("| INDA | — | — | — |", text)
-        self.assertIn("SMH supera SPY a 5", text)
+        self.assertIn("SMH supera a SPY a 5", text)
         with self.assertRaises(ValueError):
             report.report(self.multi, old)
         self.multi["assets"].pop()

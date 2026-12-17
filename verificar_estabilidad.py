@@ -40,7 +40,7 @@ DATA_OUTPUT = re.compile(
     rb"|historico/fred_vintages/fred_[A-Za-z0-9_]+[.]csv"
     rb"|historico_inicial/market_[A-Za-z0-9_]+_adjusted[.]csv"
     rb"|historico_multiactivo/(?:parciales/)?clasificacion_[0-9a-f_-]+[.]json"
-    rb"|registro_senales/(?:resultados|senal_[0-9-]+)[.]json)"
+    rb"|registro_senales/(?:resultados(?:_v2)?|senal_[0-9-]+)[.]json)"
 )
 
 

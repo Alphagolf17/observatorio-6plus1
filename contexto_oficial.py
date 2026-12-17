@@ -60,11 +60,17 @@ def agenda(data):
     names = {"bls": "BLS", "bea": "BEA", "fed_g17": "Fed G.17", "bce": "BCE",
              "census_ventas": "Census"}
     ok = [key for key, row in data["fuentes"].items() if row["estado"] == "consultada"]
-    missing = [name for key, name in names.items() if key not in ok]
+    missing = []
+    for key, name in names.items():
+        if key in ok:
+            continue
+        reason = data["fuentes"].get(key, {}).get("motivo", "")
+        http = re.search(r"HTTP Error ([45][0-9]{2})", reason)
+        missing.append(f"{name} (HTTP {http[1]})" if http else name)
     lines = [f"Consulta desde el {capture(data['desde_utc'])} (Madrid). "
              f"Fuentes consultadas {len(ok)}/{len(names)}."]
     if missing:
-        lines.append("Sin verificar en " + ", ".join(missing) + ".")
+        lines.append("Sin verificar · " + ", ".join(missing) + ".")
     lines.append("")
     for event in data["eventos"][:8]:
         # Los textos de los calendarios son datos externos, sin Markdown ni menciones.

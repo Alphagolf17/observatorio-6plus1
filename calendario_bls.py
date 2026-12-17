@@ -3,7 +3,7 @@ import argparse
 from datetime import datetime, timedelta, timezone
 import json
 import re
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 FUENTE = "https://www.bls.gov/schedule/news_release/bls.ics"
@@ -91,7 +91,12 @@ def agenda(texto, desde, dias, fuente="bls"):
 
 def descargar(fuente="bls"):
     url = FUENTES[fuente][0]
-    with urlopen(url, timeout=15) as respuesta:
+    # https://www.bls.gov/bls/blsterms.htm · Identificación pública de la consulta.
+    request = Request(url, headers={
+        "User-Agent": "Observatorio-6plus1/1.0 (+https://github.com/Alphagolf17/observatorio-6plus1/issues)",
+        "Accept": "text/calendar, */*;q=0.1",
+    }) if fuente == "bls" else url
+    with urlopen(request, timeout=15) as respuesta:
         if respuesta.geturl() != url:
             raise ValueError("Redirección inesperada en la agenda oficial")
         datos = respuesta.read(LIMITE + 1)
