@@ -25,7 +25,7 @@ class DailyTests(unittest.TestCase):
         old = {**self.signal, "signal_date": "2026-12-01",
                "signals": [{"signal": "b", "risk": True, "detail": "Riesgo anterior"}]}
         self.multi["supplemental_etf_breadth"] = {
-            "reference_close_date": SESSION, "pairs": {"SOXX/SPY": {"windows": {
+            "reference_close_date": SESSION, "quote_currency": "USD", "pairs": {"SOXX/SPY": {"windows": {
                 "5": {"status": "available", "difference_pp": -0.5, "end_date": SESSION},
                 "20": {"status": "available", "difference_pp": 99, "end_date": "2026-12-01"}}}}}
         text = "\n".join(report.report(self.multi, self.signal, old))
@@ -39,6 +39,24 @@ class DailyTests(unittest.TestCase):
         self.multi["assets"].pop()
         with self.assertRaises(ValueError):
             report.report(self.multi, self.signal)
+
+    def test_supplements_reject_foreign_currency_and_invalid_values(self):
+        def point(value):
+            return {"status": "available", "difference_pp": value, "end_date": SESSION}
+
+        block = {"reference_close_date": SESSION, "quote_currency": "EUR", "pairs": {
+            "RSP/SPY": {"windows": {"5": point(-0.2)}},
+            "SOXX/SPY": {"windows": {"5": point(float("inf")), "20": point(True),
+                                     "60": point("3.0")}},
+        }}
+        self.multi["supplemental_etf_breadth"] = block
+        self.assertEqual(report.pair(self.multi, "supplemental_etf_breadth", "RSP"), {})
+        block.pop("quote_currency")
+        self.assertEqual(report.pair(self.multi, "supplemental_etf_breadth", "RSP"), {})
+        block["quote_currency"] = "USD"
+        text = "\n".join(report.report(self.multi, self.signal))
+        self.assertIn("| RSP | -0,20 | — | — |", text)
+        self.assertIn("| SOXX | — | — | — |", text)
 
     def test_changed_clock_failed_source_and_independent_balances(self):
         def loader(name):

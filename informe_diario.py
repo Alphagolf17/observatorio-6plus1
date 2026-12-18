@@ -2,6 +2,7 @@
 import argparse
 from datetime import date
 import json
+import math
 from pathlib import Path
 
 from contexto_oficial import context
@@ -25,11 +26,16 @@ def fmt(number, decimals=2):
 
 def pair(multi, section, ticker):
     data = multi.get(section, {})
-    if data.get("reference_close_date") != multi["reference_close_date"]:
+    if data.get("reference_close_date") != multi["reference_close_date"] or data.get("quote_currency") != "USD":
         return {}
     windows = data.get("pairs", {}).get(ticker + "/SPY", {}).get("windows", {})
-    return {n: point["difference_pp"] for n, point in windows.items()
-            if point.get("status") == "available" and point.get("end_date") == multi["reference_close_date"]}
+    valid = {}
+    for n, point in windows.items():
+        value = point.get("difference_pp")
+        if (point.get("status") == "available" and point.get("end_date") == multi["reference_close_date"]
+                and type(value) in (int, float) and math.isfinite(value)):
+            valid[n] = value
+    return valid
 
 
 def active(signal):
