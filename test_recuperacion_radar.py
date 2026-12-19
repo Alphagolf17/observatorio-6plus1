@@ -36,12 +36,18 @@ class RecoveryTests(unittest.TestCase):
         self.retries["BTC-USD"] = 0
         data = self.fetch("BTC-USD", [self.old] * 3)
         self.assertEqual(self.retries["BTC-USD"], 2)
-        with self.assertRaisesRegex(ValueError, "No existe cierre"):
+        with self.assertRaisesRegex(
+            ValueError, "sesión 2026-12-16; último disponible al corte: 2026-12-15"
+        ):
             rm.ranking_close(data, "BTC-USD", self.ref, self.now)
 
     def test_open_day_and_structural_errors_are_not_retried(self, sleep):
         before = datetime(2026, 12, 16, 23, 37, tzinfo=timezone.utc)
         self.assertIs(self.fetch("BTC-USD", [self.old], before), self.old)
+        with self.assertRaisesRegex(
+            ValueError, r"2026-12-16 aún abierta; cierre previsto 2026-12-17T00:00:00\+00:00"
+        ):
+            rm.ranking_close(self.full, "BTC-USD", self.ref, before)
         with self.assertRaisesRegex(ValueError, "duplicada"):
             self.fetch("SPY", [ValueError("sesión duplicada")])
         denied = Exception()

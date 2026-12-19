@@ -161,8 +161,12 @@ def download_core(ticker, reference, now, retries):
 def ranking_close(close, ticker, reference, now):
     if ticker in META:
         end = session_end(ticker, reference)
-        if end is None or end > now:
-            raise ValueError("El cierre de referencia aún no consta como completado en el calendario")
+        if end is None:
+            raise ValueError(f"No hay cierre de calendario para la sesión {reference}")
+        if end > now:
+            raise ValueError(
+                f"Sesión {reference} aún abierta; cierre previsto {end.isoformat()}"
+            )
 
     # Eliminar todos los precios posteriores al cierre
     # utilizado por el radar principal.
@@ -170,12 +174,12 @@ def ranking_close(close, ticker, reference, now):
     close = close.loc[close.index <= cutoff]
 
     if close.empty:
-        raise ValueError("No hay precios anteriores al corte")
+        raise ValueError(f"No hay precios en la sesión {reference} ni antes")
 
     if close.index[-1].date() != reference:
         raise ValueError(
-            "No existe cierre en fecha de referencia: "
-            + str(close.index[-1].date())
+            f"No existe cierre para la sesión {reference}; "
+            f"último disponible al corte: {close.index[-1].date()}"
         )
 
     if len(close) < 65:
