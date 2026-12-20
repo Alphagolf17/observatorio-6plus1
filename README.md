@@ -13,7 +13,9 @@ Abrir **Actions → Observatorio 6+1** para verificar conclusión, rama y artefa
 
 Abrir el resumen de la última ejecución correcta de [Observatorio 6+1](https://github.com/Alphagolf17/observatorio-6plus1/actions/workflows/observatorio.yml) en `main` o buscar `output/informe_diario.md` dentro del ZIP. La síntesis compara alertas con la foto anterior, muestra fuerza relativa a 5, 20 y 60 sesiones, fechas macro y cobertura de evaluaciones. El apartado oficial añade los cambios del saldo del Tesoro y de los balances del Eurosistema, Japón y China por separado. La agenda usa la hora de Madrid. Cada fuente puede quedar sin verificar sin bloquear el resto.
 
-Para leer el último cierre archivado sin red, ejecutar `python informe_diario.py --archivo`. Añadir `--consultas` solo para superponer información oficial del momento de consulta. No usar ese contexto posterior como evidencia de una señal antigua.
+Para leer el último cierre archivado sin red, ejecutar `python informe_diario.py --archivo`. Añadir `--consultas` para incluir el contexto oficial y las consultas complementarias del momento de lectura. No usar ese contexto posterior como evidencia de una señal antigua.
+
+El [panel de ciberseguridad y recuperación](CIBERSEGURIDAD.md) compara CIBR con QQQ y oro con bitcoin. El informe diario añade bancos, volatilidad de bonos, financiación, comunicaciones a la SEC, partes de servicio, revisiones de beneficios y doce empresas. Distingue la fecha del cierre de la hora de consulta y mantiene las seis señales originales.
 
 Ante un fallo, el resumen de Actions indica la incidencia y el ZIP oficial se mantiene sin actualizar. Los reintentos de Yahoo se limitan a dos por referencia y seis en total. Si falta un día del registro, recuperar sus precios no crea una alerta retroactiva.
 
