@@ -1,10 +1,16 @@
 """Las comprobaciones de publicación nunca consultan la red."""
 from datetime import date, datetime, timezone
+import io
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 import pandas as pd
 
+import informe_diario
+from test_validar_zip import sample, SESSION as SYNTHETIC_DAY
 from amplitud_etf import required_sessions
 import riesgo_ciber as r
 
@@ -108,6 +114,34 @@ class CyberTests(unittest.TestCase):
         data.iloc[0, 0] = float("nan")
         with self.assertRaises(ValueError):
             r.earnings_line("CVLT", data)
+
+    def test_full_daily_command_places_live_data_only_in_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = sample()["output/radar_multiactivo.json"]
+            signal = {"market_data": {"SPY": {"date": SYNTHETIC_DAY}}, "signals": [],
+                      "risk_assessment": {"available_signals": 6, "traffic_light": "verde"}}
+            source = {"radar_multiactivo": data, "radar_6plus1": signal, "registro_senales_resumen": {}}
+            for key, value in source.items():
+                (root / f"{key}.json").write_text(json.dumps(value), encoding="utf-8")
+            with patch.multiple(informe_diario, OUT=root, HISTORY=root, SIGNALS=root), \
+                 patch("informe_diario.context", return_value=["Balance BCE"]), \
+                 patch("riesgo_ciber.context", return_value=["Panel de prueba"]) as live, \
+                 patch("sys.argv", ["informe_diario.py", "--diario", "--consultas"]):
+                informe_diario.main()
+                live.assert_called_once_with(SYNTHETIC_DAY)
+                text = (root / "informe_diario.md").read_text(encoding="utf-8")
+                for fragment in ("verde", "CIBR menos QQQ", "Balance BCE", "Panel de prueba"):
+                    self.assertIn(fragment, text)
+                for key, value in source.items():
+                    self.assertEqual((root / f"{key}.json").read_text(encoding="utf-8"), json.dumps(value))
+
+    def test_incident_never_runs_the_optional_panel(self):
+        with patch("sys.argv", ["informe_diario.py", "--incidencia", "--consultas"]), \
+             patch("informe_diario.incident", return_value=["Publicación incompleta"]), \
+             patch("riesgo_ciber.context") as live, patch("sys.stdout", new_callable=io.StringIO):
+            informe_diario.main()
+            live.assert_not_called()
 
     def test_group_failures_are_independent(self):
         def loader(group, session, stamp):
