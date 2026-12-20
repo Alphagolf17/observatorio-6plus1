@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 
 from contexto_oficial import context
+import riesgo_ciber
 from universo_radar import ASSETS, WINDOWS
 
 
@@ -71,11 +72,11 @@ def report(multi, signal, previous=None, evaluation=None):
     lines.extend(["", "## Fortaleza frente a SPY", "",
                   "| Referencia | 5 sesiones | 20 sesiones | 60 sesiones |",
                   "|---|---:|---:|---:|"])
-    values = {s: rows[s]["relative_vs_spy_pp"] for s in ("QQQ", "SMH", "GLD", "BTC-USD")}
+    values = {s: rows[s]["relative_vs_spy_pp"] for s in ("QQQ", "SMH", "XLF", "CIBR", "GLD", "BTC-USD")}
     for s in ("RSP", "SOXX", "EWJ", "INDA"):
         section = "supplemental_etf_" + ("asia" if s in ("EWJ", "INDA") else "breadth")
         values[s] = pair(multi, section, s)
-    for symbol in ("RSP", "QQQ", "SMH", "SOXX", "GLD", "BTC-USD", "EWJ", "INDA"):
+    for symbol in ("RSP", "QQQ", "SMH", "SOXX", "XLF", "CIBR", "GLD", "BTC-USD", "EWJ", "INDA"):
         cells = [fmt(values[symbol].get(str(n))) for n in WINDOWS]
         lines.append("| " + " | ".join([symbol, *cells]) + " |")
     lines.extend(["", "Diferencia en puntos porcentuales sobre precios ajustados de Yahoo. "
@@ -87,13 +88,19 @@ def report(multi, signal, previous=None, evaluation=None):
             verb, other = ("supera a", "queda por debajo de") if short > 0 else ("queda por debajo de", "supera a")
             lines.append(f"- {symbol} {verb} SPY a 5 sesiones y {other} SPY a 20.")
 
+    lines.extend(riesgo_ciber.archived_lines(rows))
     lines.extend(["", "## Riesgo y liquidez observados", ""])
     for key, name, unit in (("VIXCLS", "VIX", "puntos"), ("BAMLH0A0HYM2", "Diferencial de alto rendimiento", "pp"),
+                            ("WALCL", "Activos de la Fed", "millones USD"),
                             ("DFII10", "Tipo real de EE. UU. a 10 años", "%"), ("DTWEXBGS", "Dólar amplio", "puntos")):
         point = signal.get("macro_latest", {}).get(key)
         if point:
             value = f"{point['value']:.2f}".replace(".", ",")
-            lines.append(f"- {name} · {value} {unit} · {point['date']}")
+            delta = riesgo_ciber.difference(point["value"], point.get("previous_value"))
+            note = ""
+            if delta is not None and key in ("WALCL", "VIXCLS", "BAMLH0A0HYM2"):
+                note = f" · cambio frente a la observación anterior {fmt(delta)} {unit}"
+            lines.append(f"- {name} · {value} {unit} · {point['date']}{note}")
     proxy = signal.get("liquidity_proxy") or {}
     if proxy.get("available"):
         change = fmt(proxy["change_4_weekly_observations_usd_billions"], 3)
@@ -152,7 +159,7 @@ def main():
     mode.add_argument("--archivo", action="store_true", help="leer la última fotografía completa")
     mode.add_argument("--diario", action="store_true", help="crear la síntesis del ZIP candidato")
     mode.add_argument("--incidencia", action="store_true", help="informar de fallos sin publicar datos parciales")
-    parser.add_argument("--consultas", action="store_true", help="añadir consultas oficiales actuales")
+    parser.add_argument("--consultas", action="store_true", help="añadir contexto oficial, mercado y ciberseguridad al consultar")
     args = parser.parse_args()
     if args.incidencia:
         print("\n\n".join(line for line in incident() if line))
@@ -171,6 +178,7 @@ def main():
     lines = report(multi, signal, previous, evaluation)
     if args.consultas:
         lines.extend(["", *context()])
+        lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:
         print("**Lectura de archivo.** Las consultas opcionales corresponden al momento de lectura.\n")
