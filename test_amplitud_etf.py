@@ -60,7 +60,10 @@ class TestAmplitud(TestCase):
         dates = pd.bdate_range(end=self.ref,periods=90)
         close = pd.Series(range(100,190),index=dates,dtype=float)
 
+        calls = []
+
         def download(s):
+            calls.append(s)
             if s in ("RSP","SOXX","INDA"):
                 raise TimeoutError("provider")
             return close
@@ -77,6 +80,7 @@ class TestAmplitud(TestCase):
             with patch.multiple(radar,OUT=out,HISTORY=history,datetime=FixedDateTime,
                                 download_close=download,get_reference_date=lambda:self.ref):
                 radar.main()
+            self.assertEqual(calls[:3], ["SPY", "BTC-USD", "GLD"])
             data = json.loads((out/"radar_multiactivo.json").read_text())
             self.assertEqual(data["coverage"],{"expected":20,"valid":20})
             self.assertEqual(len(data["assets"]),20)

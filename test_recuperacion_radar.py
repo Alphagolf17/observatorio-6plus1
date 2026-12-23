@@ -64,3 +64,19 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(sum(self.retries.values()), 6)
         self.assertEqual(self.retries["ASML"], 0)
         self.assertIs(self.fetch("GLD", [self.full]), self.full)
+
+    def test_priority_preserves_budget_for_independent_closes(self, sleep):
+        order = rm.core_download_order()
+        self.assertEqual(order[:3], ("SPY", "BTC-USD", "GLD"))
+        self.assertEqual(len(order), len(rm.ASSETS))
+        self.assertEqual(set(order), set(rm.ASSETS))
+        with patch.object(rm, "download_close", side_effect=[self.old, self.old, self.full] * 3 + [self.old]):
+            for ticker in order[:3]:
+                self.assertIs(rm.download_core(ticker, self.ref, self.now, self.retries), self.full)
+            self.assertIs(rm.download_core(order[3], self.ref, self.now, self.retries), self.old)
+        self.assertEqual(self.retries["BTC-USD"], 2)
+        self.assertEqual(self.retries["GLD"], 2)
+        self.assertEqual(sum(self.retries.values()), 6)
+        self.assertEqual(sleep.call_count, 6)
+        with self.assertRaises(ValueError):
+            rm.ranking_close(self.old, order[3], self.ref, self.now)

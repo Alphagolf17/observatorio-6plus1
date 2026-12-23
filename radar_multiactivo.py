@@ -190,6 +190,12 @@ def ranking_close(close, ticker, reference, now):
     return close
 
 
+def core_download_order():
+    """Prioriza el benchmark y los cierres independientes sin ampliar el presupuesto."""
+    priority = ("SPY", "BTC-USD", "GLD")
+    return (*priority, *(symbol for symbol in ASSETS if symbol not in priority))
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
 
@@ -201,7 +207,7 @@ def main():
     market_closes = {}
 
     retries = dict.fromkeys(ASSETS, 0)
-    for ticker in ASSETS:
+    for ticker in core_download_order():
         try:
             close = download_core(ticker, reference, now, retries)
             if ticker in META:
