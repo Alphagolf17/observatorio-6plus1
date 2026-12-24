@@ -24,7 +24,7 @@ def _fed(desde, dias):
     while first <= last:
         texto = descargar_g17(first)
         docs.append({
-            **agenda_g17(texto, first),
+            **agenda_g17(texto, first, incluir_fomc=True),
             "mes_calendario_nueva_york": first.strftime("%Y-%m"),
             "capturado_utc": datetime.now(timezone.utc).isoformat(),
         })

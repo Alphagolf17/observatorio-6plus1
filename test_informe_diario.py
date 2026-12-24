@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from contexto_oficial import balance, context
+from contexto_oficial import agenda, balance, context
 import informe_diario as report
 from test_validar_zip import sample, SESSION
 
@@ -80,6 +80,20 @@ class DailyTests(unittest.TestCase):
             self.assertIn(fragment, text)
         for fragment in ("detalle interno", "<a>", "@usuario"):
             self.assertNotIn(fragment, text)
+
+    def test_fomc_partial_coverage_preserves_verified_event(self):
+        data = {"desde_utc": "2026-12-24T12:00:00Z",
+                "fuentes": {"fed_g17": {"estado": "consultada", "documentos": [{
+                    "mes_calendario_nueva_york": "2026-12",
+                    "cobertura_fomc": {"FOMC Meeting": "sin_fila_reconocida",
+                                       "FOMC Minutes": "verificada",
+                                       "FOMC Press Conference": "no_verificada"}}]}},
+                "eventos": [{"hora_programada_utc": "2026-12-30T19:00:00+00:00",
+                             "origen": "fed_g17", "publicacion": "FOMC Minutes"}]}
+        text = "\n".join(agenda(data))
+        self.assertIn("30/12/2026 20:00 · Fed G.17/FOMC · FOMC Minutes", text)
+        self.assertIn("Fila FOMC no verificada en 2026-12 · FOMC Press Conference", text)
+        self.assertNotIn("FOMC Meeting", text)
 
     def test_balance_amounts_units_and_missing_comparison(self):
         ts = "2026-12-23T12:00:00Z"
