@@ -48,6 +48,37 @@ def annual_returns(prices):
                if j >= 0 and (reference - days[j]).days <= 7 else None)
 
 
+def risk_summary(close_marks):
+    """Frecuencia convencional; no certifica que las marcas sean consecutivas."""
+    from math import sqrt
+    from statistics import fmean, stdev
+
+    close_marks = tuple(close_marks)
+    if any(not isfinite(v) or v <= 0 for v in close_marks):
+        raise ValueError("Se requieren marcas finitas y positivas para medir el riesgo.")
+    returns = [b / a - 1 for a, b in zip(close_marks, close_marks[1:])]
+    result = {
+        "observed_intervals": len(returns),
+        "intervals_per_year": 252,
+        "reference_annual_pct": 0.0,
+        "annualized_volatility_pct": None,
+        "annualized_sharpe": None,
+        "annualized_sortino": None,
+    }
+    if len(returns) < 2:
+        return result
+    mean = fmean(returns)
+    sd = stdev(returns)
+    downside = sqrt(fmean(min(r, 0.0) ** 2 for r in returns))
+    scale = sqrt(252)
+    result["annualized_volatility_pct"] = round(100 * scale * sd, 4)
+    if sd:
+        result["annualized_sharpe"] = round(scale * mean / sd, 4)
+    if downside:
+        result["annualized_sortino"] = round(scale * mean / downside, 4)
+    return result
+
+
 def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, buy_hold=False):
     if not (all(isfinite(x) for x in (capital, commission, half_spread_bps))
             and capital > commission >= 0 and 0 <= half_spread_bps < 10000):
@@ -114,6 +145,8 @@ def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, b
         "annualized_return_pct": round(((final / capital) ** (365 / elapsed) - 1) * 100, 4),
         "max_drawdown_pct": drawdown.pop("max_drawdown_pct"),
         "drawdown_duration": drawdown,
+        # curve[0] es capital antes del primer cierre, no otro intervalo observado.
+        "risk_metrics": risk_summary(curve[1:]),
         "exposure_pct": round(100 * spent_days / (end - start), 2),
         "operations": len(trades), "estimated_cost_usd": round(total_cost, 2),
         "position_open_at_end": bool(units), "missing_signal_days": missing,
@@ -162,6 +195,7 @@ def main():
             "Sin aportaciones, remuneración de efectivo ni impuestos.",
             "Resultado retrospectivo; los cortes no son una muestra virgen.",
             "Los subperiodos reinician posiciones y capital, y no deben encadenarse.",
+            "Riesgo descriptivo: 252 intervalos observados/año y referencia 0%; sin intervalo ficticio de capital a primer cierre.",
             "Duraciones en marcas de cierre observadas, no calendario de sesiones certificado; no se imputan recuperaciones pendientes.",
         ],
         "full": compare(*args),
