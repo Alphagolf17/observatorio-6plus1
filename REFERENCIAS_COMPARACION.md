@@ -22,3 +22,13 @@ Para señales emitidas al cierre t, simular primera apertura realmente accesible
 - Incluir n, períodos coincidentes, episodios independientes, cambios de régimen, costes y retrasos. Las entradas de control son datos sintéticos, replay congelado y cotejo de una muestra de mercado contrastada. Reproducir métricas en entorno separado antes de publicar señales.
 
 **Cobertura antes de comparar.** `cobertura_cartera_eur.cobertura` toma una lista local de ISIN/plaza esperados y metadatos de marcas ya comprobadas, sin cantidades ni precios de cartera. Señala faltas, otra fecha, otra plaza/divisa y tipo no observado; conserva la diferencia entre último cruce y cierre. Verifica por separado si la referencia SPYL/Xetra/EUR tiene la misma sesión. Una fecha común no prueba simultaneidad, flujos, efectivo ni TWR. No sustituir instrumentos, convertir divisas ni rellenar huecos con este control.
+
+### Riesgo descriptivo del comparador SPY 365d
+Se aplican los mismos cálculos a la regla y a comprar y mantener, sobre retornos
+simples entre marcas de cierre del valor de cartera, netos de los costes simulados.
+No se cuenta el capital inicial como un cierre adicional. Volatilidad: desviación
+muestral × √252. Sharpe: media / desviación muestral × √252. Sortino: media /
+raíz de la media de los retornos negativos al cuadrado (ceros en los restantes
+intervalos) × √252. Referencia 0%; sin dos intervalos o sin denominador se devuelve
+nulo en el indicador correspondiente. 252 es una convención, no una validación de
+calendario. No se añade Calmar ni se infiere ventaja estadística.

@@ -109,3 +109,9 @@ Orden del informe: calidad de datos, régimen, cambios, liquidez/crédito/volati
 Usar estados separados por componente: **pendiente · en desarrollo · desarrollado · probado localmente · validado mediante ejecución integral · desplegado en producción · en seguimiento prospectivo · validado estadísticamente para un uso concreto · descartado/suspendido**. Una ejecución integral en rama no es despliegue; código desplegado no implica estabilidad ni ventaja. Añadir a cada avance fecha, alcance, evidencia (archivo, commit, test, ejecución o artefacto), dependencia restante, siguiente prueba y criterio de reversión. Actualizar esta hoja y los registros en cambios materiales; revisar permisos y presupuesto de ejecución. Los resultados sin ventaja quedan registrados, no se borran ni se redefinen retrospectivamente.
 
 **Validación de comparaciones en el informe integrado (18/12/2026):** `informe_diario.py` exige USD, misma sesión y diferencias finitas para RSP/SOXX/Asia. Omite solo el dato no comparable; no cambia el radar, la puerta de publicación ni sus umbrales. Pruebas focales y reproducción con el ZIP íntegro del 16/12. Cierre en producción: verificar su primer informe adjunto a un ZIP íntegro.
+
+- **Comparador SPY 365d (25/12/2026):** volatilidad, Sharpe y Sortino descriptivos, con referencia
+  0%, 252 intervalos observados/año y exclusión de la marca inicial de capital sin
+  operación. Prueba descriptiva 2017–2019 con histórico recortado antes de 2020:
+  753 intervalos por estrategia; volatilidad 8,36% frente a 12,82%, Sharpe 0,96
+  frente a 1,14. No certifica continuidad de sesiones ni ventaja de la regla.
