@@ -39,6 +39,8 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(r['final_usd'], s['final_usd'])
         self.assertEqual(r['estimated_cost_usd'], s['estimated_cost_usd'])
         self.assertEqual(r['operations'], 1)
+        self.assertEqual(r["drawdown_duration"], s["drawdown_duration"])
+        self.assertIn("longest_underwater_observed_closes", r["drawdown_duration"])
 
     def test_annual_reference_no_future_or_old_gap(self):
         p = [Bar(date.fromisoformat(d), 100, close) for d, close in [
