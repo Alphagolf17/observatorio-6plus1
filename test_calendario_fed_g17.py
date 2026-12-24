@@ -1,7 +1,7 @@
 from datetime import date
 from unittest import TestCase
 
-from calendario_fed_g17 import RELEASE, agenda_g17
+from calendario_fed_g17 import H41, RELEASE, agenda_g17
 
 
 def html(month, hour="9:15 a.m.", day="16", title=RELEASE):
@@ -58,3 +58,24 @@ class CalendarioG17(TestCase):
         self.assertEqual([e["publicacion"] for e in result["eventos"]], ["FOMC Press Conference", RELEASE])
         self.assertEqual(result["cobertura_fomc"]["FOMC Minutes"], "no_verificada")
         self.assertEqual(result["cobertura_fomc"]["FOMC Meeting"], "sin_fila_reconocida")
+
+    def test_h41_usa_fechas_explicitas_y_no_jueves_supuesto(self):
+        base = html("December 2026")
+        row = html("December 2026", "4:30 p.m.", "3, 10, 17, 28, 31", H41)
+        raw = base + row[row.index("<div"):]
+        result = agenda_g17(raw, date(2026, 12, 1), incluir_h41=True)
+        self.assertEqual([e["hora_programada_madrid"][8:16] for e in result["eventos"]
+                          if e["publicacion"] == H41],
+                         ["03T22:30", "10T22:30", "17T22:30", "28T22:30", "31T22:30"])
+        self.assertEqual(result["cobertura_h41"], "verificada")
+        self.assertEqual(len(agenda_g17(raw, date(2026, 12, 1))["eventos"]), 1)
+
+    def test_h41_incompleta_no_elimina_g17(self):
+        base = html("December 2026")
+        for dates in ("3, 3", "3, 32", "3, 5", "3-10"):
+            with self.subTest(dates=dates):
+                row = html("December 2026", "4:30 p.m.", dates, H41)
+                result = agenda_g17(base + row[row.index("<div"):], date(2026, 12, 1),
+                                    incluir_h41=True)
+                self.assertEqual(result["cobertura_h41"], "no_verificada")
+                self.assertEqual([e["publicacion"] for e in result["eventos"]], [RELEASE])

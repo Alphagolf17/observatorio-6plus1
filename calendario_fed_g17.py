@@ -12,6 +12,7 @@ MESES = ("january february march april may june july august september october no
 CAL = "https://www.federalreserve.gov/newsevents/{year}-{month}.htm"
 RELEASE = "G.17 - Industrial Production and Capacity Utilization"
 FOMC = ("FOMC Meeting", "FOMC Press Conference", "FOMC Minutes")
+H41 = "H.4.1 - Factors Affecting Reserve Balances"
 ROW = re.compile(
     r'<div\s+class="row">\s*<div\s+class="col-xs-2">((?:(?!</?div\b).)*)</div>\s*'
     r'<div\s+class="col-xs-7">((?:(?!</?div\b).)*)</div>\s*'
@@ -64,7 +65,26 @@ def _fomc(rows, periodo):
     return events, coverage
 
 
-def agenda_g17(html, periodo, *, incluir_fomc=False):
+def _h41(rows, periodo):
+    """Solo fechas explícitas de la Fed, no extrapolar jueves ni festivos."""
+    options = [(text(hour), text(day)) for hour, title, day in rows if text(title) == H41]
+    if not options:
+        return [], "sin_fila_reconocida"
+    if len(options) != 1:
+        return [], "no_verificada"
+    hour, days = options[0]
+    if not re.fullmatch(r"[0-9]{1,2}(?:, [0-9]{1,2})*", days):
+        return [], "no_verificada"
+    values = days.split(", ")
+    if len({int(day) for day in values}) != len(values):
+        return [], "no_verificada"
+    try:
+        return [_evento(hour, day, H41, periodo) for day in values], "verificada"
+    except ValueError:
+        return [], "no_verificada"
+
+
+def agenda_g17(html, periodo, *, incluir_fomc=False, incluir_h41=False):
     month = MESES[periodo.month - 1]
     expected = f"Federal Reserve Board - Calendar: {month.title()} {periodo.year}"
     titles = re.findall(r"<title>(.*?)</title>", html, re.DOTALL | re.I)
@@ -84,6 +104,11 @@ def agenda_g17(html, periodo, *, incluir_fomc=False):
         events.extend(extra)
         events.sort(key=lambda e: (e["hora_programada_utc"], e["publicacion"]))
         result["cobertura_fomc"] = coverage
+    if incluir_h41:
+        extra, coverage = _h41(ROW.findall(html), periodo)
+        events.extend(extra)
+        events.sort(key=lambda e: (e["hora_programada_utc"], e["publicacion"]))
+        result["cobertura_h41"] = coverage
     return result
 
 
@@ -103,6 +128,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mes", default=datetime.now(NY).strftime("%Y-%m"))
     parser.add_argument("--fomc", action="store_true", help="Añadir reuniones, ruedas y actas verificables")
+    parser.add_argument("--h41", action="store_true", help="Añadir fechas publicadas de H.4.1")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}", args.mes):
         parser.error("--mes requiere AAAA-MM")
@@ -110,7 +136,7 @@ def main():
         periodo = date.fromisoformat(args.mes + "-01")
         datos = descargar_g17(periodo)
         captura = datetime.now(timezone.utc)
-        salida = agenda_g17(datos, periodo, incluir_fomc=args.fomc)
+        salida = agenda_g17(datos, periodo, incluir_fomc=args.fomc, incluir_h41=args.h41)
     except (OSError, ValueError) as error:
         parser.exit(1, f"No se pudo verificar el calendario G.17: {error}\n")
     salida["capturado_utc"] = captura.isoformat()

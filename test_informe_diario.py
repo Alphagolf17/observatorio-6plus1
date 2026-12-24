@@ -85,15 +85,17 @@ class DailyTests(unittest.TestCase):
         data = {"desde_utc": "2026-12-24T12:00:00Z",
                 "fuentes": {"fed_g17": {"estado": "consultada", "documentos": [{
                     "mes_calendario_nueva_york": "2026-12",
+                    "cobertura_h41": "no_verificada",
                     "cobertura_fomc": {"FOMC Meeting": "sin_fila_reconocida",
                                        "FOMC Minutes": "verificada",
                                        "FOMC Press Conference": "no_verificada"}}]}},
                 "eventos": [{"hora_programada_utc": "2026-12-30T19:00:00+00:00",
                              "origen": "fed_g17", "publicacion": "FOMC Minutes"}]}
         text = "\n".join(agenda(data))
-        self.assertIn("30/12/2026 20:00 · Fed G.17/FOMC · FOMC Minutes", text)
+        self.assertIn("30/12/2026 20:00 · Fed G.17/FOMC/H.4.1 · FOMC Minutes", text)
         self.assertIn("Fila FOMC no verificada en 2026-12 · FOMC Press Conference", text)
         self.assertNotIn("FOMC Meeting", text)
+        self.assertIn("Fila H.4.1 no verificada en 2026-12", text)
 
     def test_balance_amounts_units_and_missing_comparison(self):
         ts = "2026-12-23T12:00:00Z"
