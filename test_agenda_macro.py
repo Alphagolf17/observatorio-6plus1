@@ -57,7 +57,7 @@ class TestAgendaMacro(unittest.TestCase):
         self.assertEqual([x["mes_calendario_nueva_york"] for x in _fed(jan, 1)],
                          ["2026-12", "2027-01"])
         self.assertEqual(download.call_count, 2)
-        self.assertTrue(all(call.kwargs == {"incluir_fomc": True} for call in parse.call_args_list))
+        self.assertTrue(all(call.kwargs == {"incluir_fomc": True, "incluir_h41": True} for call in parse.call_args_list))
 
 
 if __name__ == "__main__":

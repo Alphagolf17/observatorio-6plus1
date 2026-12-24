@@ -85,7 +85,7 @@ def balance(label, data):
 
 
 def agenda(data):
-    names = {"bls": "BLS", "bea": "BEA", "fed_g17": "Fed G.17/FOMC", "bce": "BCE",
+    names = {"bls": "BLS", "bea": "BEA", "fed_g17": "Fed G.17/FOMC/H.4.1", "bce": "BCE",
              "census_ventas": "Census"}
     ok = [key for key, row in data["fuentes"].items() if row["estado"] == "consultada"]
     missing = []
@@ -105,6 +105,8 @@ def agenda(data):
         if unverified:
             lines.append("Fila FOMC no verificada en " + doc["mes_calendario_nueva_york"]
                          + " · " + ", ".join(unverified) + ".")
+        if doc.get("cobertura_h41") == "no_verificada":
+            lines.append("Fila H.4.1 no verificada en " + doc["mes_calendario_nueva_york"] + ".")
     lines.append("")
     for event in data["eventos"][:8]:
         # Los textos de los calendarios son datos externos, sin Markdown ni menciones.
