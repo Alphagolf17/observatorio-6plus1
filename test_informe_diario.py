@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from contexto_oficial import context
+from contexto_oficial import balance, context
 import informe_diario as report
 from test_validar_zip import sample, SESSION
 
@@ -63,11 +63,11 @@ class DailyTests(unittest.TestCase):
             ts = "2026-12-17T10:00:00Z"
             if name == "Tesoro de EE. UU.":
                 return {"observations": [{"statement_date": "2026-12-15", "balance": 10}],
-                        "retrieved_at": ts}
+                        "retrieved_at": ts, "unit": "USD millions"}
             if name == "Eurosistema":
-                return {"latest": {"iso_week": "2026-W50"}, "weekly_change": -25, "retrieved_at": ts}
+                return {"latest": {"iso_week": "2026-W50", "total_assets": 5898671}, "weekly_change": -25, "retrieved_at": ts, "unit": "EUR millions"}
             if name == "Banco Popular de China":
-                return {"periodo": "2026-11", "variacion_mes_anterior": "10", "capturado_utc": ts}
+                return {"periodo": "2026-11", "valor": "1000", "variacion_mes_anterior": "10", "capturado_utc": ts, "unidad": "millones de CNY"}
             if name == "Agenda":
                 return {"fuentes": {"bce": {"estado": "consultada"}}, "desde_utc": ts, "eventos": [{
                     "hora_programada_utc": "2026-12-17T13:15:00Z", "origen": "bce",
@@ -80,6 +80,27 @@ class DailyTests(unittest.TestCase):
             self.assertIn(fragment, text)
         for fragment in ("detalle interno", "<a>", "@usuario"):
             self.assertNotIn(fragment, text)
+
+    def test_balance_amounts_units_and_missing_comparison(self):
+        ts = "2026-12-23T12:00:00Z"
+        tga = {"unit": "USD millions", "retrieved_at": ts, "observations": [
+            {"statement_date": "2026-12-18", "balance": 901730},
+            {"statement_date": "2026-12-21", "balance": 916207}]}
+        self.assertIn("916.207; aumenta +14.477", balance("Tesoro de EE. UU.", tga))
+        self.assertIn("millones USD", balance("Tesoro de EE. UU.", tga))
+        tga["observations"] = tga["observations"][-1:]
+        self.assertIn("916.207; sin comparación", balance("Tesoro de EE. UU.", tga))
+        boj = {"unit": "JPY thousands", "latest": {"statement_date": "2026-12-10",
+               "total_assets": 627647123456, "retrieved_at": ts}, "change_since_previous_statement": -1234567}
+        self.assertIn("disminuye", balance("Banco de Japón", boj))
+        self.assertNotIn("627.647", balance("Banco de Japón", boj))
+        tga["unit"] = "USD billions"
+        with self.assertRaises(ValueError):
+            balance("Tesoro de EE. UU.", tga)
+        bce = {"unit": "EUR millions", "latest": {"iso_week": "2026-W51", "total_assets": "NaN"},
+               "weekly_change": 0, "retrieved_at": ts}
+        with self.assertRaises(ValueError):
+            balance("Eurosistema", bce)
 
     def test_daily_output_and_incident_are_separate(self):
         with tempfile.TemporaryDirectory() as tmp:

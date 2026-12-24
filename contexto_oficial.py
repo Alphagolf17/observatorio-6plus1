@@ -36,24 +36,52 @@ def direction(delta):
     return "aumenta" if number > 0 else "disminuye" if number < 0 else "sin cambio"
 
 
+def amount(value, signed=False):
+    """Formato español exacto, sin redondear ni mezclar escalas."""
+    if isinstance(value, bool) or value is None:
+        raise ValueError("Importe no numérico")
+    number = Decimal(str(value))
+    if not number.is_finite() or (not signed and number < 0):
+        raise ValueError("Importe inválido")
+    text = format(number, "+,f" if signed else ",f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text.translate(str.maketrans({",": ".", ".": ","}))
+
+
 def balance(label, data):
+    value = None
     if label == "Tesoro de EE. UU.":
+        if data["unit"] != "USD millions":
+            raise ValueError("Unidad TGA inesperada")
         rows = data["observations"]
-        delta = rows[-1]["balance"] - rows[-2]["balance"] if len(rows) > 1 else None
-        period, basis = rows[-1]["statement_date"], "saldo TGA en USD, frente al parte anterior"
+        value = rows[-1]["balance"]
+        delta = value - rows[-2]["balance"] if len(rows) > 1 else None
+        period, basis = rows[-1]["statement_date"], "saldo TGA, frente al parte anterior"
         stamp = data["retrieved_at"]
+        basis += ", [DTS](https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/operating-cash-balance), millones USD"
     elif label == "Eurosistema":
-        period, delta = data["latest"]["iso_week"], data["weekly_change"]
-        basis, stamp = "activos en EUR, semanal", data["retrieved_at"]
+        if data["unit"] != "EUR millions":
+            raise ValueError("Unidad BCE inesperada")
+        period, value, delta = data["latest"]["iso_week"], data["latest"]["total_assets"], data["weekly_change"]
+        basis, stamp = "activos, semanal, millones EUR ([estadísticas BCE](https://data.ecb.europa.eu/data/datasets/ILM/ILM.W.U2.C.T000000.Z5.Z01))", data["retrieved_at"]
     elif label == "Banco de Japón":
         period, delta = data["latest"]["statement_date"], data["change_since_previous_statement"]
         basis, stamp = "activos en JPY, frente al parte anterior", data["latest"]["retrieved_at"]
-    else:
+    elif label == "Banco Popular de China":
         period, delta = data["periodo"], data["variacion_mes_anterior"]
         basis, stamp = "activos en CNY, mensual", data["capturado_utc"]
+    else:
+        raise ValueError("Fuente no reconocida")
     if not re.fullmatch(r"[0-9W-]{7,10}", period):
         raise ValueError("Periodo no reconocido")
-    return f"| {label} | {period} | {direction(delta)} | {basis} | {capture(stamp)} |"
+    move = direction(delta)
+    if label in {"Tesoro de EE. UU.", "Eurosistema"}:
+        level = amount(value)
+        if delta is not None:
+            move += f" {amount(delta, signed=True)}"
+        move = f"{level}; {move}"
+    return f"| {label} | {period} | {move} | {basis} | {capture(stamp)} |"
 
 
 def agenda(data):
@@ -106,7 +134,7 @@ def context(loader=fetch):
         *balances, events = executor.map(read, COMMANDS)
     return [
         "## Consultas oficiales posteriores al cierre", "",
-        "| Fuente | Observación | Cambio | Referencia | Captura en Madrid |",
+        "| Fuente | Observación | Saldo y variación | Referencia y unidad | Captura en Madrid |",
         "|---|---|---|---|---|", *balances, "",
         "Cada fila usa su propia moneda y frecuencia. No se suman los balances. "
         "La captura no acredita disponibilidad en la fecha del cierre.", "",
