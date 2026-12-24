@@ -30,3 +30,31 @@ class CalendarioG17(TestCase):
                     html("December 2026", day="16, 23"), html("December 2026", title="G.17 annual revision")):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 agenda_g17(raw, date(2026, 12, 1))
+
+
+    def test_incluye_fomc_con_etiqueta_exacta_y_hora_local(self):
+        base = html("December 2026")
+        rows = [html("December 2026", "2:00 p.m.", "30",
+                     "FOMC Minutes</p><p>Meeting of December 8-9"),
+                html("December 2026", "2:00 p.m.", "9",
+                     "FOMC Meeting</p><p>Two-day meeting"),
+                html("December 2026", "2:30 p.m.", "9",
+                     '<a href="/live-broadcast.htm">FOMC Press Conference</a>'),
+                html("December 2026", "1:00 p.m.", "11", "Speech about FOMC Minutes")]
+        raw = base + "".join(r[r.index("<div"):] for r in rows)
+        result = agenda_g17(raw, date(2026, 12, 1), incluir_fomc=True)
+        self.assertEqual([(e["publicacion"], e["hora_programada_madrid"][8:16])
+                          for e in result["eventos"]],
+                         [("FOMC Meeting", "09T20:00"), ("FOMC Press Conference", "09T20:30"),
+                          (RELEASE, "16T15:15"), ("FOMC Minutes", "30T20:00")])
+        self.assertEqual(len(agenda_g17(raw, date(2026, 12, 1))["eventos"]), 1)
+
+    def test_actas_ambiguas_no_eliminan_g17_ni_rueda(self):
+        base = html("December 2026")
+        minutes = html("December 2026", day="30", title="FOMC Minutes")
+        conf = html("December 2026", "2:30 p.m.", "9", "FOMC Press Conference")
+        raw = base + minutes[minutes.index("<div"):] * 2 + conf[conf.index("<div"):]
+        result = agenda_g17(raw, date(2026, 12, 1), incluir_fomc=True)
+        self.assertEqual([e["publicacion"] for e in result["eventos"]], ["FOMC Press Conference", RELEASE])
+        self.assertEqual(result["cobertura_fomc"]["FOMC Minutes"], "no_verificada")
+        self.assertEqual(result["cobertura_fomc"]["FOMC Meeting"], "sin_fila_reconocida")
