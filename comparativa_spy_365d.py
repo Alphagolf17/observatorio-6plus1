@@ -9,6 +9,8 @@ import json
 from math import isfinite
 from pathlib import Path
 
+from lab_drawdown import drawdown_summary
+
 RULE = {"entry_below": .03, "arm_above": .25, "trailing_points": .05}
 
 
@@ -102,10 +104,7 @@ def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, b
             if peak is not None and annual <= peak - RULE["trailing_points"] + 1e-12:
                 pending = ("sell", b.day, "return_365d_5pp_below_armed_peak")
 
-    running_max, worst = capital, 0.0
-    for value in curve:
-        running_max = max(running_max, value)
-        worst = min(worst, value / running_max - 1)
+    drawdown = drawdown_summary(curve)
     final = curve[-1]
     elapsed = (prices[end].day - prices[start].day).days
     return {
@@ -113,7 +112,8 @@ def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, b
         "end_mark_date": prices[end].day.isoformat(),
         "final_usd": round(final, 2), "total_return_pct": round((final / capital - 1) * 100, 4),
         "annualized_return_pct": round(((final / capital) ** (365 / elapsed) - 1) * 100, 4),
-        "max_drawdown_pct": round(worst * 100, 4),
+        "max_drawdown_pct": drawdown.pop("max_drawdown_pct"),
+        "drawdown_duration": drawdown,
         "exposure_pct": round(100 * spent_days / (end - start), 2),
         "operations": len(trades), "estimated_cost_usd": round(total_cost, 2),
         "position_open_at_end": bool(units), "missing_signal_days": missing,
@@ -162,6 +162,7 @@ def main():
             "Sin aportaciones, remuneración de efectivo ni impuestos.",
             "Resultado retrospectivo; los cortes no son una muestra virgen.",
             "Los subperiodos reinician posiciones y capital, y no deben encadenarse.",
+            "Duraciones en marcas de cierre observadas, no calendario de sesiones certificado; no se imputan recuperaciones pendientes.",
         ],
         "full": compare(*args),
         "subperiods": {},
