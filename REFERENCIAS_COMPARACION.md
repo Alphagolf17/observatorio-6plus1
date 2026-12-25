@@ -32,3 +32,13 @@ raíz de la media de los retornos negativos al cuadrado (ceros en los restantes
 intervalos) × √252. Referencia 0%; sin dos intervalos o sin denominador se devuelve
 nulo en el indicador correspondiente. 252 es una convención, no una validación de
 calendario. No se añade Calmar ni se infiere ventaja estadística.
+
+### TWR de cuenta
+
+`rentabilidad_twr.calcular_twr` encadena los tramos entre flujos externos, con
+valoración total inmediatamente anterior y posterior al mismo instante y
+diferencia igual al flujo. Exige totales verificados en una moneda y un
+criterio comparable, horas con zona y un libro completo. No infiere el momento
+del flujo ni valora la cuenta a partir de cotizaciones indicativas.
+Los extremos no admiten flujos ambiguos. A diferencia del simulador SPYL,
+no presupone ni imputa ejecuciones o flujos al cierre.
