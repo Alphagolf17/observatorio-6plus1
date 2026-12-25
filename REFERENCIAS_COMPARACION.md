@@ -59,3 +59,13 @@ por prefijos no positivos y suma positiva. Si no puede certificarla, si no hay
 acotación numérica fiable o si falla el residual, se abstiene. La tasa es
 anualizada, no TWR ni beneficio monetario; en horizontes cortos puede resultar
 muy sensible. No valida por sí sola el libro ni el patrimonio suministrado.
+
+### Operaciones cerradas del comparador SPY 365d
+Solo ciclos compra y venta ejecutadas; excluye posición abierta y orden pendiente.
+P/L = caja tras venta menos caja antes compra, neto de costes modelados, USD;
+retorno = P/L / caja antes compra × 100. Medias aritméticas sin ponderar por
+duración, ganancias positivas y pérdidas negativas separadas; media de retorno
+sobre todos los ciclos. Tasa de positivas incluye ciclos planos en denominador.
+Ratio = media USD de ganancias / magnitud media USD de pérdidas; nulo si falta
+alguna categoría o no hay operaciones cerradas. No incluye impuestos ni infiere
+ventaja estadística.

@@ -134,3 +134,7 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   tanto sobre invertido como sobre total (si se suministra caja). Sin imputar
   faltantes: resultado parcial sin porcentajes. Pruebas sintéticas; no mide
   look-through, riesgo de derivados o exposición económica.
+
+- **Comparador SPY 365d (26/12/2026):** métricas descriptivas de ciclos completos
+  compra/venta, tasa de positivas, medias netas USD y retorno, ratio económico.
+  Excluye posiciones abiertas y señales sin ejecución; no modifica reglas o costes.

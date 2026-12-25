@@ -79,6 +79,41 @@ def risk_summary(close_marks):
     return result
 
 
+def closed_trade_summary(cash_pairs):
+    """Pares ejecutados completos; P/L del ciclo entero neto de costes del modelo."""
+    from statistics import fmean
+
+    pairs = tuple(cash_pairs)
+    gains, losses, returns = [], [], []
+    for before_buy, after_sell in pairs:
+        if not (isfinite(before_buy) and before_buy > 0
+                and isfinite(after_sell) and after_sell >= 0):
+            raise ValueError("Caja no válida en una operación cerrada.")
+        pnl = after_sell - before_buy
+        returns.append(100 * pnl / before_buy)
+        if pnl > 0:
+            gains.append(pnl)
+        elif pnl < 0:
+            losses.append(pnl)
+    mean_gain = fmean(gains) if gains else None
+    mean_loss = fmean(losses) if losses else None
+    n = len(pairs)
+    return {
+        "closed_count": n,
+        "positive_count": len(gains),
+        "negative_count": len(losses),
+        "flat_count": n - len(gains) - len(losses),
+        "positive_pct": round(100 * len(gains) / n, 4) if n else None,
+        "mean_net_return_pct": round(fmean(returns), 4) if n else None,
+        "mean_net_gain_usd": round(mean_gain, 4) if mean_gain is not None else None,
+        "mean_net_loss_usd": round(mean_loss, 4) if mean_loss is not None else None,
+        "mean_gain_to_abs_mean_loss_ratio": (
+            round(mean_gain / abs(mean_loss), 4)
+            if mean_gain is not None and mean_loss is not None else None
+        ),
+    }
+
+
 def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, buy_hold=False):
     if not (all(isfinite(x) for x in (capital, commission, half_spread_bps))
             and capital > commission >= 0 and 0 <= half_spread_bps < 10000):
@@ -87,6 +122,7 @@ def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, b
         raise ValueError("Ventana insuficiente o entradas desalineadas.")
     cash, units, peak = capital, 0.0, None
     curve, trades = [capital], []
+    cash_pairs, entry_cash = [], None
     pending = None
     spread = half_spread_bps / 10000
     total_cost = spent_days = missing = 0
@@ -98,12 +134,15 @@ def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, b
             side, signal, reason = pending
             price = b.opening * (1 + spread if side == "buy" else 1 - spread)
             if side == "buy" and cash > commission:
+                entry_cash = cash
                 units = (cash - commission) / price
                 cash = 0.0
                 traded_units = units
             elif side == "sell" and units * price > commission:
                 traded_units = units
                 cash = units * price - commission
+                cash_pairs.append((entry_cash, cash))
+                entry_cash = None
                 units, peak = 0.0, None
             else:
                 raise ValueError("El coste impide ejecutar al siguiente precio disponible.")
@@ -155,7 +194,8 @@ def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, b
         # curve[0] es capital antes del primer cierre, no otro intervalo observado.
         "risk_metrics": risk_summary(curve[1:]),
         "exposure_pct": round(100 * spent_days / (end - start), 2),
-        "operations": len(trades), "estimated_cost_usd": round(total_cost, 2),
+        "operations": len(trades),
+        "closed_trades": closed_trade_summary(cash_pairs), "estimated_cost_usd": round(total_cost, 2),
         "position_open_at_end": bool(units), "missing_signal_days": missing,
         "unfilled_last_signal": pending[0] if pending else None,
         "trades": trades,
@@ -203,6 +243,7 @@ def main():
             "Resultado retrospectivo; los cortes no son una muestra virgen.",
             "Los subperiodos reinician posiciones y capital, y no deben encadenarse.",
             "Riesgo descriptivo: 252 intervalos observados/año y referencia 0%; sin intervalo ficticio de capital a primer cierre.",
+            "Operaciones cerradas: pares compra/venta ejecutados; P/L neto de costes simulados en USD, sin impuestos.",
             "Calmar usa CAGR ACT/365 y magnitud de máxima caída entre marcas, sin redondeo previo.",
             "Duraciones en marcas de cierre observadas, no calendario de sesiones certificado; no se imputan recuperaciones pendientes.",
         ],
