@@ -115,3 +115,7 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   operación. Prueba descriptiva 2017–2019 con histórico recortado antes de 2020:
   753 intervalos por estrategia; volatilidad 8,36% frente a 12,82%, Sharpe 0,96
   frente a 1,14. No certifica continuidad de sesiones ni ventaja de la regla.
+
+- **Cartera (25/12/2026):** TWR de cuenta separado del benchmark; solo con totales y
+  flujos completos conciliados al instante. Pruebas de ingreso/retiro, ausencia de
+  marcas y comparación de cierre sin flujos. Sin esas marcas no se publica TWR real.
