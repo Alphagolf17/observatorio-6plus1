@@ -2,8 +2,10 @@
 from math import isfinite
 
 
-def drawdown_summary(equity):
+def drawdown_summary(equity, *, unrounded=False):
     """Una marca inicial positiva y cierres posteriores en orden.
+
+    unrounded=True conserva precisión sin redondear porcentajes.
 
     Un episodio empieza por debajo del último máximo y termina al recuperarlo
     o superarlo (igualdad incluida). Duración bajo máximo: número de cierres
@@ -32,9 +34,12 @@ def drawdown_summary(equity):
             underwater += 1
             longest = max(longest, underwater)
             worst = min(worst, value / peak - 1)
+    def pct(value):
+        return value * 100 if unrounded else round(value * 100, 4)
+
     return {
-        "max_drawdown_pct": round(worst * 100, 4),
-        "current_drawdown_pct": round((values[-1] / peak - 1) * 100, 4),
+        "max_drawdown_pct": pct(worst),
+        "current_drawdown_pct": pct(values[-1] / peak - 1),
         "longest_underwater_observed_closes": longest,
         "current_underwater_observed_closes": underwater,
         "completed_drawdowns": completed,

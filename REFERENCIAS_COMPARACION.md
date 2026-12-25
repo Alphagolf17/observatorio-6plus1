@@ -31,7 +31,9 @@ muestral × √252. Sharpe: media / desviación muestral × √252. Sortino: med
 raíz de la media de los retornos negativos al cuadrado (ceros en los restantes
 intervalos) × √252. Referencia 0%; sin dos intervalos o sin denominador se devuelve
 nulo en el indicador correspondiente. 252 es una convención, no una validación de
-calendario. No se añade Calmar ni se infiere ventaja estadística.
+calendario. Calmar = rentabilidad anualizada ACT/365 / magnitud de caída máxima
+entre las marcas observadas de la misma curva, sin redondeo previo; nulo si no
+hay caída positiva válida. No se infiere ventaja estadística.
 
 ### TWR de cuenta
 
