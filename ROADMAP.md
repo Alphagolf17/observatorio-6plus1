@@ -128,3 +128,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
 - **Comparador SPY 365d (25/12/2026):** Calmar descriptivo, CAGR ACT/365 dividido
   por magnitud de máxima caída sin redondeo previo; nulo sin caída válida.
   No cambia reglas, costes ni muestra reservada.
+
+- **Cartera, concentración directa EUR:** utilidad de valor nominal por ISIN
+  aprovechando el control de cobertura; pesos, top 1/3/5 y HHI por instrumento,
+  tanto sobre invertido como sobre total (si se suministra caja). Sin imputar
+  faltantes: resultado parcial sin porcentajes. Pruebas sintéticas; no mide
+  look-through, riesgo de derivados o exposición económica.
