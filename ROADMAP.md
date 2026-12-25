@@ -124,3 +124,7 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   documentados EUR. Agrupa días, certifica unicidad antes de resolver y comprueba
   acotación y residual. Pruebas sintéticas y contraste con libro y saldo documental privado; no publicar
   ni inferir la MWR de saldos indicativos.
+
+- **Comparador SPY 365d (25/12/2026):** Calmar descriptivo, CAGR ACT/365 dividido
+  por magnitud de máxima caída sin redondeo previo; nulo sin caída válida.
+  No cambia reglas, costes ni muestra reservada.

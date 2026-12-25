@@ -135,15 +135,22 @@ def simulate(prices, yearly, start, end, capital, commission, half_spread_bps, b
             if peak is not None and annual <= peak - RULE["trailing_points"] + 1e-12:
                 pending = ("sell", b.day, "return_365d_5pp_below_armed_peak")
 
-    drawdown = drawdown_summary(curve)
+    drawdown = drawdown_summary(curve, unrounded=True)
     final = curve[-1]
     elapsed = (prices[end].day - prices[start].day).days
+    annualized = ((final / capital) ** (365 / elapsed) - 1) * 100
+    magnitude = -drawdown.pop("max_drawdown_pct")
+    calmar = annualized / magnitude if magnitude > 0 else None
+    if calmar is not None and not isfinite(calmar):
+        calmar = None
+    drawdown["current_drawdown_pct"] = round(drawdown["current_drawdown_pct"], 4)
     return {
         "start_signal_date": prices[start].day.isoformat(),
         "end_mark_date": prices[end].day.isoformat(),
         "final_usd": round(final, 2), "total_return_pct": round((final / capital - 1) * 100, 4),
-        "annualized_return_pct": round(((final / capital) ** (365 / elapsed) - 1) * 100, 4),
-        "max_drawdown_pct": drawdown.pop("max_drawdown_pct"),
+        "annualized_return_pct": round(annualized, 4),
+        "max_drawdown_pct": round(-magnitude, 4),
+        "calmar": round(calmar, 4) if calmar is not None else None,
         "drawdown_duration": drawdown,
         # curve[0] es capital antes del primer cierre, no otro intervalo observado.
         "risk_metrics": risk_summary(curve[1:]),
@@ -196,6 +203,7 @@ def main():
             "Resultado retrospectivo; los cortes no son una muestra virgen.",
             "Los subperiodos reinician posiciones y capital, y no deben encadenarse.",
             "Riesgo descriptivo: 252 intervalos observados/año y referencia 0%; sin intervalo ficticio de capital a primer cierre.",
+            "Calmar usa CAGR ACT/365 y magnitud de máxima caída entre marcas, sin redondeo previo.",
             "Duraciones en marcas de cierre observadas, no calendario de sesiones certificado; no se imputan recuperaciones pendientes.",
         ],
         "full": compare(*args),
