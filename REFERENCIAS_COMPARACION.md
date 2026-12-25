@@ -42,3 +42,18 @@ criterio comparable, horas con zona y un libro completo. No infiere el momento
 del flujo ni valora la cuenta a partir de cotizaciones indicativas.
 Los extremos no admiten flujos ambiguos. A diferencia del simulador SPYL,
 no presupone ni imputa ejecuciones o flujos al cierre.
+
+### MWR de cuenta
+
+`rentabilidad_mwr.calcular_mwr` usa fechas contables ACT/365 y perspectiva del
+inversor (aportación con signo negativo, retirada positiva). Agrupa importes
+del mismo día; saldo inicial antes de cualquier flujo de ese día y terminal
+posterior a sus flujos. El llamante debe acreditar esa convención, EUR, libro
+externo completo y saldos documentados. No considera compras, ventas, intereses,
+dividendos ni gastos como transferencias externas.
+
+Certifica unicidad por una alternancia de signos del polinomio descontado o
+por prefijos no positivos y suma positiva. Si no puede certificarla, si no hay
+acotación numérica fiable o si falla el residual, se abstiene. La tasa es
+anualizada, no TWR ni beneficio monetario; en horizontes cortos puede resultar
+muy sensible. No valida por sí sola el libro ni el patrimonio suministrado.

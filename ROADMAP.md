@@ -119,3 +119,8 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
 - **Cartera (25/12/2026):** TWR de cuenta separado del benchmark; solo con totales y
   flujos completos conciliados al instante. Pruebas de ingreso/retiro, ausencia de
   marcas y comparación de cierre sin flujos. Sin esas marcas no se publica TWR real.
+
+- **Cartera (MWR, 25/12/2026):** cálculo XIRR ACT/365 con libro externo conciliado y saldos
+  documentados EUR. Agrupa días, certifica unicidad antes de resolver y comprueba
+  acotación y residual. Pruebas sintéticas y contraste con libro y saldo documental privado; no publicar
+  ni inferir la MWR de saldos indicativos.
