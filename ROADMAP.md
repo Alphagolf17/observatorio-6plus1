@@ -151,3 +151,13 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   independiente, siguiente apertura proxy, abstención ante huecos y reserva.
   Piloto descriptivo SPY 2017–2019 registrado; disponibilidad histórica no
   acreditada, pendiente antes de usar como etiqueta de validación.
+
+- **Producción, sesión regular (26/12/2026):** `collector.market` filtra fechas
+  Alpha Vantage no negociables, futuras o todavía sin cierre a STAMP UTC,
+  antes del CSV. Exige el último cierre regular esperado; muestra cada descarte.
+  Calendarios oficiales NYSE/Nasdaq comunes comprobados 2026–2027; años no
+  acreditados no se incorporan al CSV. Run 51963969655 falló en radar multiactivo
+  con referencia 25/12 festivo; fixture reproduce fecha con fila sintética,
+  último cierre 24/12 a 13:00 ET documentado. Sin reintento ni cambio de horario.
+  No certifica hora de publicación ni calidad del dato intradía ni sanea
+  históricos anteriores; pendiente próxima ejecución integral.
