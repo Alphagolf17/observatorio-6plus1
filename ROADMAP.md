@@ -145,3 +145,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   del fondo/ETC y derivado. Desconocidos conservados, cobertura en número y
   peso; caja separada y abstención si faltan marcas. No inferir look-through,
   nominal del derivado ni exposición cuantitativa a BTC de una empresa.
+
+- **Etiquetas de trayectoria posterior (26/12/2026):** `lab_trajectory.py`
+  mide retorno final, excursiones y orden de toques a cierres con calendario
+  independiente, siguiente apertura proxy, abstención ante huecos y reserva.
+  Piloto descriptivo SPY 2017–2019 registrado; disponibilidad histórica no
+  acreditada, pendiente antes de usar como etiqueta de validación.
