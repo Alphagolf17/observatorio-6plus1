@@ -138,3 +138,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
 - **Comparador SPY 365d (26/12/2026):** métricas descriptivas de ciclos completos
   compra/venta, tasa de positivas, medias netas USD y retorno, ratio económico.
   Excluye posiciones abiertas y señales sin ejecución; no modifica reglas o costes.
+
+- **Cartera, grupos directos:** `grupos_cartera_eur.exposicion_directa` usa
+  los pesos de concentración. Una clasificación exclusiva por ISIN con tipo,
+  grupo, fuente y disponibilidad declarada; distingue sector de acción, mandato
+  del fondo/ETC y derivado. Desconocidos conservados, cobertura en número y
+  peso; caja separada y abstención si faltan marcas. No inferir look-through,
+  nominal del derivado ni exposición cuantitativa a BTC de una empresa.
