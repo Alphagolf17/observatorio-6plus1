@@ -80,3 +80,40 @@ Resultado **no favorable** en ambos ETF según el criterio previo. Dos
 no compensa en este criterio. No es validación estadística, no elige ETF
 ni optimiza umbrales; riesgo de dependencia entre ETF y pocas operaciones.
 Reserva 2020+ intacta; no se certifica calendario completo ni precios de ejecución.
+
+### TRAYECTORIA-20-001 · piloto descriptivo 26/12/2026
+
+Objetivo metodológico, no prueba de señal: comprobar etiquetas de recuperación
+y deterioro observables en cierres posteriores a fechas de señal hipotéticas.
+Protocolo previo: tres primeras sesiones de cada enero 2017, 2018, 2019;
+entrada proxy apertura siguiente, 20 cierres incluyendo día de entrada,
+umbrales +5% y −5% frente a apertura. Toques inclusivos, ambos registrados
+por separado, ausencia de toque no indica tendencia; excursiones respecto a
+entrada e incluyendo cero. Sin extremos intradía, costes ni operación real.
+
+Calendario NYSE Arca: lunes a viernes de 1 de enero a 14 de febrero de cada año,
+excluyendo 2 y 16 enero 2017, 1 y 15 enero 2018, 1 y 21 enero 2019 según
+[calendario oficial NYSE Group](https://ir.theice.com/press/news-details/2016/NYSE-Group-announces-2018-and-2019-holiday-and-early-closings-calendar/default.aspx).
+Solo estas ventanas, no certifica el resto del histórico. CSV ajustado SPY
+de repositorio, recortado al 31/12/2019 antes de construir el mapping;
+`lab_trajectory.trajectory_label` con horizonte 20 y reserva 01/01/2020.
+Precio ajustado proxy, no ejecución nominal; fecha de maduración es último
+cierre, no fecha probada de disponibilidad. `available_at=null`: no pasar
+directamente a walk-forward hasta acreditar disponibilidad histórica.
+
+| Señal día | Entrada | Maduración | Retorno final % | Exc. adversa % | Exc. favorable % | Primer toque |
+|---|---|---|---:|---:|---:|---|
+| 2017-01-03 | 01-04 | 02-01 | 0,8864 | 0 | 1,7508 | ninguno |
+| 2017-01-04 | 01-05 | 02-02 | 0,6629 | −0,1591 | 1,4585 | ninguno |
+| 2017-01-05 | 01-06 | 02-03 | 1,2405 | −0,2737 | 1,3420 | ninguno |
+| 2018-01-02 | 01-03 | 01-31 | 4,8112 | 0 | 6,5512 | +5% 01-22 |
+| 2018-01-03 | 01-04 | 02-01 | 3,8274 | 0 | 5,6711 | +5% 01-26 |
+| 2018-01-04 | 01-05 | 02-02 | 1,0789 | 0 | 5,1631 | +5% 01-26 |
+| 2019-01-02 | 01-03 | 01-31 | 8,7419 | −1,6195 | 8,7419 | +5% 01-16 |
+| 2019-01-03 | 01-04 | 02-01 | 9,0755 | 0 | 9,0755 | +5% 01-15 |
+| 2019-01-04 | 01-07 | 02-04 | 7,6259 | 0 | 7,6259 | +5% 01-18 |
+
+9/9 etiquetas completas; seis recuperación sola y tres ninguno, sin primer
+toque adverso. Tres grupos de ventanas solapadas por año, no nueve episodios
+independientes; selección de enero no permite inferir frecuencias o suelos.
+No se ha evaluado predictor ni utilizado la muestra reservada 2020+.
