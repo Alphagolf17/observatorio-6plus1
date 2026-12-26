@@ -1,5 +1,5 @@
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import Mock, patch
 
 import pandas as pd
@@ -80,3 +80,47 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(sleep.call_count, 6)
         with self.assertRaises(ValueError):
             rm.ranking_close(self.old, order[3], self.ref, self.now)
+
+    def test_explicit_ranges_recover_one_whole_adjusted_series(self, sleep):
+        for symbol in ("BTC-USD", "CIBR", "SPY"):
+            zone = "UTC" if symbol == "BTC-USD" else None
+            days = pd.date_range(end=self.ref, periods=90, tz=zone)
+            missing = pd.DataFrame({"Close": [101.] * 89 + [float("nan")]}, index=days)
+            fresh = pd.DataFrame({"Close": [102.] * 90}, index=days)
+            with self.subTest(symbol=symbol), patch.object(
+                rm.yf, "download", side_effect=[missing, missing.iloc[:-1], fresh]
+            ) as source:
+                close = rm.download_core(symbol, self.ref, self.now, self.retries)
+                self.assertEqual(close.tolist(), [102.] * 90)
+                first, *retries = source.call_args_list
+                self.assertEqual(first.kwargs["period"], "1y")
+                for call, span in zip(retries, (365, 180), strict=True):
+                    self.assertEqual(call.args, (symbol,))
+                    self.assertNotIn("period", call.kwargs)
+                    self.assertTrue(call.kwargs["auto_adjust"])
+                    self.assertEqual(call.kwargs["interval"], "1d")
+                    self.assertEqual(call.kwargs["start"], (self.ref - timedelta(days=span)).isoformat())
+                    self.assertEqual(call.kwargs["end"], "2026-12-17")
+        self.assertEqual(sum(self.retries.values()), 6)
+
+    def test_christmas_requires_both_btc_dates_from_one_response(self, sleep):
+        ref = date(2026, 12, 24)
+        now = datetime(2026, 12, 26, 14, tzinfo=timezone.utc)
+        days = pd.date_range(end="2026-12-26", periods=100, tz="UTC")
+        data = pd.DataFrame({"Close": range(100, 200)}, index=days)
+        responses = [data.drop(days[-2]), data.drop(days[-3]), data]
+        with patch.object(rm.yf, "download", side_effect=responses) as source:
+            close = rm.download_core("BTC-USD", ref, now, self.retries)
+        self.assertEqual(source.call_count, 3)
+        self.assertEqual(source.call_args.kwargs["end"], "2026-12-26")
+        self.assertEqual(rm.ranking_close(close, "BTC-USD", ref, now).iloc[-1], 197)
+        point = rm.independent_close("BTC-USD", {d.date(): v for d, v in close.items()}, now)
+        self.assertEqual((point["observed_day"], point["close_usd"]), ("2026-12-25", 198))
+
+    def test_bad_symbol_on_second_query_is_not_recovered(self, sleep):
+        old = pd.DataFrame({"Close": self.old})
+        wrong = pd.DataFrame({("Close", "QQQ"): self.full})
+        with patch.object(rm.yf, "download", side_effect=[old, wrong]) as source:
+            with self.assertRaisesRegex(ValueError, "símbolo distinto"):
+                rm.download_core("CIBR", self.ref, self.now, self.retries)
+        self.assertEqual(source.call_count, 2)

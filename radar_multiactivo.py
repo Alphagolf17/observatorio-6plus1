@@ -8,7 +8,7 @@ No genera operaciones de inversion.
 import json
 import math
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -88,10 +88,14 @@ class EmptyDownload(ValueError):
     """Respuesta sin filas útiles, potencialmente transitoria."""
 
 
-def download_close(ticker):
+def download_close(ticker, *, start=None, end=None):
+    """Una serie ajustada de Yahoo por consulta. El final explícito es exclusivo."""
+    if (start is None) != (end is None):
+        raise ValueError("Ventana de descarga incompleta")
+    window = {"period": "1y"} if start is None else {"start": start, "end": end}
     data = yf.download(
         ticker,
-        period="1y",
+        **window,
         interval="1d",
         ignore_tz=ticker not in META,
         auto_adjust=True,
@@ -135,26 +139,40 @@ def transient(error):
 
 
 def download_core(ticker, reference, now, retries):
-    """Reintentos acotados solo del símbolo pendiente. Nunca cambia proveedor ni corte."""
+    """Reconsulta la serie entera sin empalmar precios, mover el corte o cambiar fuente."""
     expected = last_closed_day(ticker, now) if ticker in META else reference
     end = session_end(ticker, reference)
+    if end is None or end > now or expected is None:
+        # La sesión abierta no se recupera con reintentos. El ranking la rechazará.
+        return download_close(ticker)
+    # Durante festivos o fines de semana, BTC puede necesitar dos fechas distintas.
+    # Cambiar la petición de periodo relativo por límites de calendario evita
+    # repetir literalmente la consulta pendiente. Ninguna ventana autoriza un NaN.
+    until = (max(reference, expected) + timedelta(days=1)).isoformat()
+    required = {pd.Timestamp(reference), pd.Timestamp(expected)}
+    window = {}
     for attempt, delay in enumerate((5, 20, None), 1):
         try:
-            close = download_close(ticker)
+            close = download_close(ticker, **window)
         except Exception as error:
             if delay is None or sum(retries.values()) >= 6 or not transient(error):
                 raise
             cause = type(error).__name__
         else:
-            if end is None or end > now or expected is None:
+            missing = sorted(day for day in required if day not in close.index)
+            if not missing:
+                if window:
+                    print(f"{ticker} recuperado con fechas explícitas hasta {until} (excluido)")
                 return close
-            if pd.Timestamp(reference) in close.index and pd.Timestamp(expected) in close.index:
-                return close
+            cause = "sin cierre " + ", ".join(str(day.date()) for day in missing)
             if delay is None or sum(retries.values()) >= 6:
+                print(f"{ticker}: {cause} tras agotar los reintentos")
                 return close  # La validación normal identifica el cierre ausente.
-            cause = "cierre pendiente"
+        # Ambas consultas cubren holgadamente las ventanas de 5, 20 y 60 sesiones.
+        span = 365 if attempt == 1 else 180
+        window = {"start": (reference - timedelta(days=span)).isoformat(), "end": until}
         retries[ticker] += 1
-        print(f"Reintento {attempt}/2 de {ticker} en {delay}s ({cause})", flush=True)
+        print(f"Reintento {attempt}/2 de {ticker} en {delay}s ({cause}, {span} días)", flush=True)
         time.sleep(delay)
 
 
