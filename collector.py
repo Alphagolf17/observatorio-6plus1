@@ -10,6 +10,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from calendario_radar import NY, last_closed_day, session_end
+
 OUT = Path('output')
 OUT.mkdir(exist_ok=True)
 STAMP = datetime.now(timezone.utc).isoformat()
@@ -22,6 +24,12 @@ SUMMARY = {'collected_at_utc': STAMP, 'markets': {}, 'macro': {}, 'warnings': ER
 
 # Ventanas de inspección en días naturales; no son calendarios de festivos
 # ni estimaciones del tiempo que tardó la fuente en publicar el dato.
+# Sesión principal, no horario ampliado. NYSE Arca (SPY) y Nasdaq
+# (QQQ, SMH, ASML, AVGO) coinciden en 2026–2027 según calendarios oficiales.
+# https://www.nyse.com/trade/hours-calendars
+# https://www.nasdaq.com/market-activity/stock-market-holiday-schedule
+# Nasdaq aún no acreditado para 2028: no extrapolar el calendario Arca.
+MARKET_CALENDAR_YEARS = frozenset({2026, 2027})
 MARKET_MAX_AGE_DAYS = 5
 FRED_WEEKLY = frozenset({"WALCL", "WTREGEN"})
 FRED_DAILY_MAX_AGE_DAYS = 7
@@ -112,6 +120,14 @@ def save_csv(filename, rows, fields):
 
 
 def market(symbol, key):
+    cutoff = datetime.fromisoformat(STAMP)
+    if cutoff.utcoffset() is None or symbol not in SYMBOLS:
+        raise ValueError("Mercado o corte de recogida no verificable")
+    if cutoff.astimezone(NY).year not in MARKET_CALENDAR_YEARS:
+        raise ValueError("Año sin calendario común de mercado verificado")
+    expected = last_closed_day(symbol, cutoff)
+    if expected is None or expected.year not in MARKET_CALENDAR_YEARS:
+        raise ValueError("Último cierre de mercado no verificable")
     data = fetch('https://www.alphavantage.co/query', {
         'function': 'TIME_SERIES_DAILY', 'symbol': symbol, 'outputsize': 'compact', 'apikey': key})
     series = data.get('Time Series (Daily)')
@@ -120,7 +136,24 @@ def market(symbol, key):
         raise ValueError(f'Serie diaria no disponible: {str(msg or "respuesta sin serie")[:180]}')
     rows = []
     for day, val in sorted(series.items()):
-        datetime.strptime(day, '%Y-%m-%d')
+        session = date.fromisoformat(day)
+        if session.isoformat() != day:
+            raise ValueError(f'Fecha diaria no canónica para {symbol}: {day}')
+        end = session_end(symbol, session)
+        reason = None
+        if session.year not in MARKET_CALENDAR_YEARS:
+            reason = "calendario no verificado"
+        elif session > cutoff.astimezone(NY).date():
+            reason = "fecha futura"
+        elif end is None:
+            reason = "día no negociable"
+        elif end > cutoff:
+            reason = "sesión regular aún abierta o no iniciada"
+        if reason is not None:
+            ERRORS.append({'source': 'Alpha Vantage', 'symbol': symbol,
+                           'date': day, 'warning': reason})
+            print(f'ADVERTENCIA mercado {symbol}: descartado {day} ({reason})')
+            continue
         op, hi, lo, cl = (float(val[k]) for k in ('1. open', '2. high', '3. low', '4. close'))
         vol = int(val['5. volume'])
         if not (0 < lo <= min(op, cl) <= max(op, cl) <= hi and vol >= 0):
@@ -128,6 +161,8 @@ def market(symbol, key):
         rows.append({'date': day, 'open': val['1. open'], 'high': val['2. high'],
                      'low': val['3. low'], 'close': val['4. close'], 'volume': val['5. volume'],
                      'symbol': symbol, 'source': 'Alpha Vantage', 'retrieved_at_utc': STAMP})
+    if not rows or rows[-1]['date'] != expected.isoformat():
+        raise ValueError(f'Falta último cierre esperado {expected.isoformat()} para {symbol}')
     if len(rows) < 21:
         raise ValueError(f'Solo {len(rows)} sesiones para {symbol}')
     save_csv(f'market_{symbol}.csv', rows, list(rows[0]))
