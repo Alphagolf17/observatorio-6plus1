@@ -117,3 +117,24 @@ directamente a walk-forward hasta acreditar disponibilidad histórica.
 toque adverso. Tres grupos de ventanas solapadas por año, no nueve episodios
 independientes; selección de enero no permite inferir frecuencias o suelos.
 No se ha evaluado predictor ni utilizado la muestra reservada 2020+.
+
+### DETECTOR-20-001 · piloto de matriz descriptiva (27/12/2026)
+
+Criterio previo: mismas nueve fechas de TRAYECTORIA-20-001, señal de ejemplo
+al cierre `close > open` de esa sesión, sin calibrar ni reevaluar umbrales.
+Objetivo positivo: +5% antes de −5% frente a apertura siguiente, H=20 cierres.
+Otros órdenes completos cuentan negativos; etiqueta o decisión ausente se
+excluye explícitamente, nunca se imputa negativa. Referencia nunca alerta
+sobre idéntica cohorte válida y prevalencia descriptiva, no probabilidades.
+Datos ajustados SPY del snapshot 19/12, cortados al 31/12/2019 antes de calcular,
+calendario documentado en el piloto anterior. No usar para operar.
+
+Resultado (9 previstas, 9 válidas): 5 positivos detectados, 3 falsos positivos,
+0 negativos correctos y 1 oportunidad no detectada. La regla emitió decisión
+positiva en 8 de 9 fechas; la única negativa fue 03/01/2019. Prevalencia de
+objetivo 6/9 (66,67%); referencia nunca alerta: 0 positivos detectados,
+0 falsos positivos, 3 negativos correctos y 6 oportunidades no detectadas.
+Tres componentes de solapamiento, máximo tres intervalos disjuntos, no
+equivalen a episodios independientes. No se presupone éxito de inversión:
+muestra corta seleccionada por enero, disponibilidad histórica no acreditada,
+objetivo no prueba un suelo real ni calidad predictiva. Reserva 2020+ intacta.
