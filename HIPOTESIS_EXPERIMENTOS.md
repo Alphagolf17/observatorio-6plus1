@@ -49,3 +49,34 @@ La versión anterior tomaba la primera **fecha** posterior al registro UTC. La v
 - `registro_senales/resultados.json` queda congelado. Las fotografías originales y los resultados ya registrados se conservan. La siguiente publicación completa añade `registro_senales/resultados_v2.json` con los horizontes vencidos. El resumen diario indica qué versión y archivo usa.
 - `python registro_senales.py --comparar` compara con el archivo original sin escribir. `python auditar_registro_senales.py --horizonte 5` utiliza la v2 cuando existe. Con `--version 1` se consulta el archivo anterior. Una comparación con `--anterior` verifica también que el archivo antiguo permanece intacto durante la transición.
 - Los resultados recalculados sobre fotografías previas sirven para medir el efecto del cambio. Las ventanas se solapan y se usan precios sin ajustar, sin dividendos, costes ni garantía de ejecución. El registro precede a la publicación del ZIP. Para simular una decisión del usuario hay que usar la hora de entrega efectiva y el primer precio accesible posterior.
+
+### TRANSPORTE-365-QQQ-001 · exploración 26/12/2026
+
+Hipótesis: la misma regla de 365 días, sin ajuste alguno, conserva utilidad
+económica descriptiva frente a comprar y mantener el propio ETF al cambiar
+de SPY a QQQ. Criterio fijado antes del cálculo: CAGR y Calmar no inferiores
+a la referencia del mismo ETF, al menos uno superior. Si cualquiera es
+inferior, resultado no favorable; Calmar no disponible implica inconcluso.
+
+Datos archivados `historico_inicial/market_{SPY,QQQ}_adjusted.csv` (captura
+19/12/2026, Yahoo Finance vía yfinance), cortados al 31/12/2019 antes de pasar
+al lector. 1006 fechas idénticas en ambos, calentamiento desde 04/01/2016,
+ventana 03/01/2017–31/12/2019, 753 intervalos observados por lado. USD 5000,
+comisión USD 1 por orden, medio spread 5 pb, sin impuestos ni liquidación
+forzosa. CLI `comparativa_spy_365d.py --symbol QQQ --prices <CSV recortado>`,
+salida QQQ separada; SPY sigue por defecto. Metadatos de símbolo exacto,
+fuente y base ajustada obligatorios para QQQ. El archivo legado no contiene
+columna de moneda; se identifica USD por la cotización Nasdaq QQQ
+(https://www.invesco.com/qqq-etf/en/about.html), y se rechaza moneda declarada
+distinta de USD. No certifica procedencia de datos anteriores ni precios nominales.
+
+| ETF | CAGR regla / mantener | Calmar regla / mantener | DD máximo regla / mantener |
+|---|---:|---:|---:|
+| SPY | 7,9766% / 14,7411% | 0,7117 / 0,7619 | −11,2076% / −19,3489% |
+| QQQ | 9,2395% / 22,1958% | 0,8412 / 0,9736 | −10,9832% / −22,7967% |
+
+Resultado **no favorable** en ambos ETF según el criterio previo. Dos
+órdenes en cada regla, una en cada referencia; la caída máxima menor
+no compensa en este criterio. No es validación estadística, no elige ETF
+ni optimiza umbrales; riesgo de dependencia entre ETF y pocas operaciones.
+Reserva 2020+ intacta; no se certifica calendario completo ni precios de ejecución.
