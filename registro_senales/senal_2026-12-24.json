@@ -1,0 +1,145 @@
+{
+  "schema_version": 2,
+  "signal_date": "2026-12-24",
+  "recorded_at_utc": "2026-12-26T21:24:23.701716+00:00",
+  "radar_generated_at_utc": "2026-12-26T21:24:23.676209+00:00",
+  "type": "observacion_no_operativa",
+  "evaluation_version": 2,
+  "evaluation_method": "primer_cierre_ny_posterior_al_instante_de_registro",
+  "risk_assessment": {
+    "traffic_light": "verde",
+    "risk_score_0_100": 0,
+    "active_signals": 0,
+    "available_signals": 6,
+    "expected_signals": 6,
+    "coverage_pct": 100,
+    "interpretation": "Índice heurístico, NO probabilidad de caída. Sin datos si cobertura incompleta."
+  },
+  "signals": [
+    {
+      "signal": "semiconductor_relative_weakness",
+      "risk": false,
+      "detail": "Semiconductores: fuerte debilidad relativa a 20 sesiones"
+    },
+    {
+      "signal": "nasdaq_relative_weakness",
+      "risk": false,
+      "detail": "Nasdaq: debilidad relativa frente al S&P 500"
+    },
+    {
+      "signal": "spy_below_ma20",
+      "risk": false,
+      "detail": "SPY por debajo de su media de 20 sesiones"
+    },
+    {
+      "signal": "vix_elevated",
+      "risk": false,
+      "detail": "VIX superior a 25: volatilidad elevada"
+    },
+    {
+      "signal": "high_yield_stress",
+      "risk": false,
+      "detail": "Spread high yield superior a 5 puntos: estrés crediticio"
+    },
+    {
+      "signal": "liquidity_contraction",
+      "risk": false,
+      "detail": "Proxy de liquidez Fed: contracción superior a 50.000 millones USD en cuatro observaciones semanales"
+    }
+  ],
+  "market_data": {
+    "SPY": {
+      "date": "2026-12-24",
+      "close": 740.23,
+      "return_5_sessions_pct": 2.93,
+      "return_20_sessions_pct": 3.28,
+      "above_ma20": true,
+      "last_volume_vs_20_session_average": 0.54,
+      "age_days": 2
+    },
+    "QQQ": {
+      "date": "2026-12-24",
+      "close": 680.84,
+      "return_5_sessions_pct": 2.02,
+      "return_20_sessions_pct": 7.4,
+      "above_ma20": true,
+      "last_volume_vs_20_session_average": 0.42,
+      "age_days": 2
+    },
+    "SMH": {
+      "date": "2026-12-24",
+      "close": 448.65,
+      "return_5_sessions_pct": -4.19,
+      "return_20_sessions_pct": 6.2,
+      "above_ma20": true,
+      "last_volume_vs_20_session_average": 0.48,
+      "age_days": 2
+    }
+  },
+  "relative_return_20_sessions_vs_spy_percentage_points": {
+    "QQQ": 4.12,
+    "SMH": 2.92,
+    "ASML": -0.1,
+    "AVGO": 29.13
+  },
+  "liquidity_proxy": {
+    "available": true,
+    "date": "2026-12-16",
+    "proxy_usd_billions": 5890.132,
+    "change_4_weekly_observations_usd_billions": 65.624,
+    "direction": "expansion",
+    "limitations": "WALCL - TGA - ON RRP. Alineación por observación, no publicación; solo uso descriptivo actual."
+  },
+  "macro_latest": {
+    "WALCL": {
+      "date": "2026-12-16",
+      "value": 6749679.0,
+      "previous_value": 6743107.0,
+      "age_days": 10
+    },
+    "WTREGEN": {
+      "date": "2026-12-16",
+      "value": 849676.0,
+      "previous_value": 867519.0,
+      "age_days": 10
+    },
+    "RRPONTSYD": {
+      "date": "2026-12-24",
+      "value": 0.85,
+      "previous_value": 1.415,
+      "age_days": 2
+    },
+    "VIXCLS": {
+      "date": "2026-12-23",
+      "value": 15.68,
+      "previous_value": 17.35,
+      "age_days": 3
+    },
+    "BAMLH0A0HYM2": {
+      "date": "2026-12-23",
+      "value": 3.55,
+      "previous_value": 3.58,
+      "age_days": 3
+    },
+    "DGS10": {
+      "date": "2026-12-22",
+      "value": 5.02,
+      "previous_value": 5.02,
+      "age_days": 4
+    },
+    "DFII10": {
+      "date": "2026-12-22",
+      "value": 2.86,
+      "previous_value": 2.87,
+      "age_days": 4
+    },
+    "DTWEXBGS": {
+      "date": "2026-12-18",
+      "value": 125.8799,
+      "previous_value": 125.7824,
+      "age_days": 8
+    }
+  },
+  "price_basis": "cierres no ajustados de Alpha Vantage",
+  "limitations": "Sin costes, dividendos ni ejecución real. Datos macro no reconstruidos por publicación."
+}
