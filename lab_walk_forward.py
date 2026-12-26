@@ -92,8 +92,17 @@ def audit_validation_overlap(folds, label_known_at):
             used.add(i)
             intervals.append((i, end))
 
+    return audit_interval_overlap(intervals)
+
+
+def audit_interval_overlap(intervals):
+    """Solape estructural de intervalos inclusivos en una misma escala entera."""
+    intervals = tuple(intervals)
+    if any(type(start) is not int or type(end) is not int or start > end
+           for start, end in intervals):
+        raise ValueError("Intervalo inválido")
     components = covered = 0
-    last = -1
+    last = min((start for start, _ in intervals), default=0) - 1
     for start, end in sorted(intervals):
         if start > last:
             components += 1
@@ -104,7 +113,7 @@ def audit_validation_overlap(folds, label_known_at):
             last = end
 
     count = 0
-    last = -1
+    last = min((start for start, _ in intervals), default=0) - 1
     for start, end in sorted(intervals, key=lambda span: (span[1], span[0])):
         if start > last:
             count += 1

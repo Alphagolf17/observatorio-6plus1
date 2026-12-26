@@ -168,3 +168,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   captura 26/12 15:39 UTC y 2761 filas por serie. Auditoría de fechas y
   metadatos: 250/250 sesiones 2025 y 247/247 sesiones 2026 hasta 24/12,
   ninguna fecha extra (incluido 25/12) ni hueco. No se validaron precios.
+
+- **Auditoría descriptiva de detectores (27/12/2026):** `lab_detector_audit.py`
+  cuenta aciertos, falsos positivos y oportunidades no detectadas en cohortes
+  explícitas completas; ausencias aparte, referencia nunca alerta y prevalencia
+  observada. Reutiliza solape estructural sin inferir independencia. Piloto
+  SPY 2017–2019 registrado; no genera señales ni valida inversión.
