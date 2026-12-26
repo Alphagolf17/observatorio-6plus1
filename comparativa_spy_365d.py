@@ -1,4 +1,4 @@
-"""Comparación descriptiva de una regla fija vs. comprar y mantener (SPY, USD)."""
+"""Comparación descriptiva de una regla fija vs. comprar y mantener (SPY o QQQ, USD)."""
 
 import argparse
 from bisect import bisect_right
@@ -11,6 +11,9 @@ from pathlib import Path
 
 from lab_drawdown import drawdown_summary
 
+SUPPORTED = ('SPY', 'QQQ')
+DEFAULT_SPY_OUTPUT = Path('output/comparativa_spy_365d.json')
+
 RULE = {"entry_below": .03, "arm_above": .25, "trailing_points": .05}
 
 
@@ -21,13 +24,19 @@ class Bar:
     closing: float
 
 
-def read_prices(path):
+def read_prices(path, symbol="SPY"):
+    if symbol not in SUPPORTED:
+        raise ValueError("Instrumento no admitido.")
+    # Los CSV archivados no traen currency: el símbolo exacto SPY/QQQ de
+    # la cotización estadounidense identifica USD. Si se declara moneda, exigir USD.
     prices = []
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
-            if (row["symbol"] != "SPY"
-                    or row["price_basis"] != "dividend_and_split_adjusted"):
-                raise ValueError("Se requiere OHLC ajustado de SPY en USD.")
+            if (row["symbol"] != symbol
+                    or row["price_basis"] != "dividend_and_split_adjusted"
+                    or row.get("currency", "USD") != "USD"
+                    or (symbol == "QQQ" and row.get("source") != "Yahoo Finance via yfinance")):
+                raise ValueError(f"Se requiere OHLC ajustado de {symbol} en USD.")
             b = Bar(date.fromisoformat(row["date"]), float(row["open"]), float(row["close"]))
             if not all(isfinite(x) and x > 0 for x in (b.opening, b.closing)):
                 raise ValueError(f"OHLC ajustado no válido: {b.day}")
@@ -216,16 +225,26 @@ def compare(prices, capital, commission, spread, start_on=None, end_on=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prices", type=Path, default=Path("historico_inicial/market_SPY_adjusted.csv"))
-    parser.add_argument("--output", type=Path, default=Path("output/comparativa_spy_365d.json"))
+    parser.add_argument("--symbol", choices=SUPPORTED, default="SPY")
+    parser.add_argument("--prices", type=Path)
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--capital", type=float, default=5000)
     parser.add_argument("--commission", type=float, default=1)
     parser.add_argument("--half-spread-bps", type=float, default=5)
     opts = parser.parse_args()
-    prices = read_prices(opts.prices)
+    if opts.symbol == "QQQ" and opts.prices is None:
+        parser.error("QQQ requiere --prices explícito (seleccione la ventana autorizada).")
+    if opts.prices is None:
+        opts.prices = Path("historico_inicial/market_SPY_adjusted.csv")
+    if opts.output is None:
+        opts.output = (DEFAULT_SPY_OUTPUT if opts.symbol == "SPY"
+                       else Path("output/comparativa_qqq_365d.json"))
+    if opts.symbol == "QQQ" and opts.output.resolve() == DEFAULT_SPY_OUTPUT.resolve():
+        parser.error("QQQ no puede sobrescribir la salida normal de SPY.")
+    prices = read_prices(opts.prices, opts.symbol)
     args = (prices, opts.capital, opts.commission, opts.half_spread_bps)
     result = {
-        "schema_version": 1, "instrument": "SPY", "currency": "USD",
+        "schema_version": 1, "instrument": opts.symbol, "currency": "USD",
         "data": {"from": prices[0].day.isoformat(), "to": prices[-1].day.isoformat(),
                  "rows": len(prices), "source": "historical adjusted OHLC from repository"},
         "rule": RULE,
@@ -237,7 +256,9 @@ def main():
             "cash_yield_pct": 0, "tax_modeled": False, "fractional_units": True,
         },
         "caveats": [
-            "Proxy SPY/USD, no equivale a SPYL/EUR ni a sus costes de ejecución.",
+            ("Proxy SPY/USD, no equivale a SPYL/EUR ni a sus costes de ejecución."
+             if opts.symbol == "SPY" else
+             "QQQ/USD, ensayo exploratorio independiente; referencia comprar y mantener QQQ."),
             "OHLC ajustado incluye dividendos y splits; no son precios nominales del bróker.",
             "Sin aportaciones, remuneración de efectivo ni impuestos.",
             "Resultado retrospectivo; los cortes no son una muestra virgen.",
