@@ -5,6 +5,14 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "7 8 * * 2-6"
+  # Solo reparaciones de la ingesta en main con petición explícita y fechada.
+  # Una actualización automática de históricos nunca vuelve a disparar el radar.
+  push:
+    branches: [main]
+    paths:
+      - 'collector.py'
+      - 'calendario_radar.py'
+      - 'radar_multiactivo.py'
 
 permissions:
   contents: write
@@ -15,6 +23,7 @@ concurrency:
 
 jobs:
   recopilar:
+    if: github.event_name != 'push' || startsWith(github.event.head_commit.message, '[recuperar-radar ')
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -42,6 +51,15 @@ jobs:
         id: corte
         run: |
           echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Comprobar la sesión pendiente tras reparar la ingesta
+        if: github.event_name == 'push'
+        env:
+          CORTE_UTC: ${{ steps.corte.outputs.utc }}
+        run: |
+          git fetch origin refs/heads/main
+          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+          python recuperar_cierre.py
 
       - name: Ejecutar observatorio completo
         env:

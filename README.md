@@ -17,7 +17,9 @@ Para leer el último cierre archivado sin red, ejecutar `python informe_diario.p
 
 El [panel de ciberseguridad y recuperación](CIBERSEGURIDAD.md) compara CIBR con QQQ y oro con bitcoin. El informe diario añade bancos, volatilidad de bonos, financiación, comunicaciones a la SEC, partes de servicio, revisiones de beneficios y doce empresas. Distingue la fecha del cierre de la hora de consulta y mantiene las seis señales originales.
 
-Ante un fallo, el resumen de Actions indica la incidencia y el ZIP oficial se mantiene sin actualizar. Los reintentos de Yahoo se limitan a dos por referencia y seis en total. Si falta un día del registro, recuperar sus precios no crea una alerta retroactiva.
+Ante un fallo, el resumen de Actions indica la incidencia y el ZIP oficial se mantiene sin actualizar. Si la consulta anual a Yahoo llega atrasada, se vuelve a pedir la serie diaria ajustada con fechas explícitas (365 y 180 días de margen). Cada respuesta se verifica por separado, sin empalmar precios. Se mantienen los límites de dos reintentos por referencia y seis en total. Si falta un día del registro, recuperar sus precios no crea una alerta retroactiva.
+
+Para recuperar el último cierre pendiente, ejecutar **Run workflow** en `main`. Si se integra una reparación de `collector.py`, `calendario_radar.py` o `radar_multiactivo.py`, también se puede solicitar esa ejecución al empezar el título del commit de integración por `[recuperar-radar AAAA-MM-DD]`. La fecha debe ser el último cierre de Nueva York, con el día UTC de Bitcoin ya terminado y sin fotografía ni señal de esa fecha o posterior. Se aplica el mismo proceso de validación y publicación. La recuperación no cuenta como confirmación programada. Los commits ordinarios y la escritura de históricos no solicitan recuperaciones.
 
 ## Desarrollo y configuración
 Instalar las dependencias del repositorio y ejecutar `python -m unittest discover -v` para probar cambios de código. Configurar `ALPHAVANTAGE_API_KEY` y `FRED_API_KEY` como secretos de Actions cuando corresponda; nunca usar valores reales en pruebas locales publicables. Las ramas de investigación no deben escribir históricos en `main`.
