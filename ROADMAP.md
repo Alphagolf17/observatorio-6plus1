@@ -161,3 +161,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   último cierre 24/12 a 13:00 ET documentado. Sin reintento ni cambio de horario.
   No certifica hora de publicación ni calidad del dato intradía ni sanea
   históricos anteriores; pendiente próxima ejecución integral.
+
+- **Auditoría de histórico ajustado (26/12/2026):** nueva opción `--calendario-2025` de solo lectura, compatible con `--calendario-2026`. Coteja calendario común Arca/Nasdaq, incluido cierre extraordinario 9 de enero y anticipados. Contraste local de copia previa capturada 19/12/2026: 250 sesiones 2025 y 243 sesiones 2026 hasta 18/12, 5/5 series sin huecos ni fechas extra; no certifica el posterior commit 2d890f5. No valida precios ni disponibilidad ni modifica datos o producción.
+
+  Contraste adicional tras reconexión: cinco blobs exactos de d73c6b7,
+  captura 26/12 15:39 UTC y 2761 filas por serie. Auditoría de fechas y
+  metadatos: 250/250 sesiones 2025 y 247/247 sesiones 2026 hasta 24/12,
+  ninguna fecha extra (incluido 25/12) ni hueco. No se validaron precios.
