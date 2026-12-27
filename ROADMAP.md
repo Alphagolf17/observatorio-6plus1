@@ -236,3 +236,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   continuidad, disponibilidad histórica ni constituye ampliación del CSV.
   Pendiente cotejo oficial de sesiones, ajustes, licencia y continuidad
   antes de incorporar datos. Sin cambio en START, escritor semanal o reserva.
+
+- **Cartera, atribución de escenarios:** contribuciones firmadas de pérdida EUR
+  por ISIN o grupo, incluida contribución cero; listados de pérdidas y
+  compensaciones ordenados. Suma de contribuciones sin redondeo individual
+  y abstención si faltan marcas, clasificación o shocks. No atribución
+  causal, correlaciones ni probabilidades.

@@ -47,6 +47,34 @@ class TestEscenario(unittest.TestCase):
         self.assertEqual(r["faltan_shocks"], ISINS[1:])
         self.assertIsNone(r["perdida_pct_invertido"])
 
+    def test_contribuciones_firmadas_y_cero(self):
+        r = self.activos(dict(zip(ISINS, map(D, ["-.4", "0", ".1"]))))
+        por_clave = {f["clave"]: f["perdida_eur"] for f in r["contribuciones"]}
+        self.assertEqual(por_clave, dict(zip(ISINS, map(D, ["20", "0", "-2"]))))
+        self.assertEqual(sum(por_clave.values()), r["perdida_eur"])
+        self.assertEqual([x["clave"] for x in r["mayores_perdidas"]], ISINS[:1])
+        self.assertEqual([x["clave"] for x in r["mayores_compensaciones"]], ISINS[2:])
+        cero = self.activos(dict.fromkeys(ISINS, D(0)))
+        self.assertEqual(cero["perdida_eur"], D(0))
+        self.assertEqual(cero["mayores_perdidas"], [])
+        self.assertEqual(cero["mayores_compensaciones"], [])
+
+    def test_contribuciones_abstencion(self):
+        r = self.activos({ISINS[0]: D("-.1")})
+        self.assertIsNone(r["contribuciones"])
+        self.assertIsNone(r["mayores_perdidas"])
+        self.assertIsNone(r["mayores_compensaciones"])
+        r = self.activos(dict.fromkeys(ISINS, D(0)), pos=POS[:1])
+        self.assertIsNone(r["contribuciones"])
+
+    def test_perdida_total_pesos_periodicos(self):
+        pos = [PosicionEUR(p.marca, D(1), D(1)) for p in POS]
+        r = self.activos(dict.fromkeys(ISINS, D(-1)), pos=pos, efectivo=D(7))
+        self.assertEqual(r["perdida_eur"], D(3))
+        self.assertEqual(sum(f["perdida_eur"] for f in r["contribuciones"]), D(3))
+        self.assertEqual(r["invertido_final_eur"], D(0))
+        self.assertEqual(r["total_final_eur"], D(7))
+
     def test_invalidos(self):
         for s in [D("-1.01"), D("NaN"), D("Infinity"), -.2]:
             with self.assertRaises(ValueError):
@@ -63,6 +91,9 @@ class TestEscenario(unittest.TestCase):
                          efectivo=D(0), efectivo_confirmado=True)
         self.assertEqual(r["perdida_eur"], D(18))
         self.assertEqual(r["perdida_eur"], a["perdida_eur"])
+        self.assertEqual({f["clave"]: f["perdida_eur"] for f in r["contribuciones"]},
+                         {("accion_sector", "tecnología"): D(16),
+                          ("fondo_mandato", "tecnología"): D(2)})
         self.assertEqual(r["estado_efectivo"], "confirmado_por_llamante")
         mapa = dict(CLAS)
         del mapa[ISINS[1]]

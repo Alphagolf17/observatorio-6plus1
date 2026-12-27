@@ -24,6 +24,8 @@ def _calcular(base, pesos, shocks, claves, cobertura, modo):
         "perdida_eur": None, "perdida_pct_invertido": None,
         "perdida_pct_total": None, "invertido_final_eur": None,
         "total_final_eur": None, "faltan_shocks": [],
+        "contribuciones": None, "mayores_perdidas": None,
+        "mayores_compensaciones": None,
         "alcance": "Hipotético, cantidades fijas, efectivo inmóvil, shocks EUR "
                    "de precio explícitos; no requiere ni estima correlación, "
                    "sensibilidad del derivado, exposición cambiaria o look-through. "
@@ -40,18 +42,31 @@ def _calcular(base, pesos, shocks, claves, cobertura, modo):
         resultado["motivo"] = "shocks_incompletos"
         resultado["faltan_shocks"] = sorted(faltan)
         return resultado
-    # Loss positive for decline, negative for gain. Sum signed changes,
-    # not absolute losses: explicit positive shocks may offset negative shocks.
-    # No revaluation of units/prices: use concentration's weights and aggregate.
-    perdida = -sum((pesos[k] * shocks[k] for k in claves), Decimal(0))
+    # Positive contribution is loss; negative is gain/compensation.
+    # Reuse weights and invested total. Do not round individual contributions
+    # to cents or sum absolute changes. The aggregate derives from the rows.
     invertido = base["invertido_eur"]
-    # Guard the mathematical zero at complete loss against Decimal division rounding.
+    filas = [{"clave": k, "shock": shocks[k],
+              "perdida_eur": -(invertido * pesos[k] * shocks[k])}
+             for k in claves]
+    # Stable order, smallest magnitudes first, to reduce Decimal cancellation.
+    filas.sort(key=lambda f: (abs(f["perdida_eur"]), f["clave"]))
     if all(shocks[k] == -1 for k in claves):
-        perdida = Decimal(1)
-    importe = invertido * perdida
+        # At total loss, allocate the tiny normalized-weight rounding residue
+        # to the largest contribution so the total equals invested exactly.
+        filas[-1]["perdida_eur"] = invertido - sum(
+            (f["perdida_eur"] for f in filas[:-1]), Decimal(0))
+    importe = sum((f["perdida_eur"] for f in filas), Decimal(0))
+    perdida = importe / invertido
+    mayores_perdidas = sorted((f for f in filas if f["perdida_eur"] > 0),
+                             key=lambda f: (-f["perdida_eur"], f["clave"]))
+    mayores_compensaciones = sorted((f for f in filas if f["perdida_eur"] < 0),
+                                    key=lambda f: (f["perdida_eur"], f["clave"]))
     total = base["total_eur"]
     resultado.update(
         estado="hipotetico_indicativo", perdida_eur=importe,
+        contribuciones=filas, mayores_perdidas=mayores_perdidas,
+        mayores_compensaciones=mayores_compensaciones,
         perdida_pct_invertido=perdida * 100,
         invertido_final_eur=invertido - importe,
         perdida_pct_total=None if total is None else importe / total * 100,
