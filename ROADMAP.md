@@ -194,3 +194,13 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   hasta revisión registrada 09/12 07:54 UTC; 08/12 no capturada hasta 10/12,
   05/12 no figura. Información posterior solo para diagnóstico retrospectivo,
   nunca insumo as-of. No acredita hora de publicación ni reconstruye historia.
+
+- **Complemento sectorial EE. UU. (27/12/2026):** `python sectores_complementarios.py
+  --reference 2026-12-24` compara XLY, XLC, XLB y XLRE frente a SPY, 5/20/60
+  sesiones completas, USD ajustado, NYSE Arca comprobada en fichas del emisor.
+  Reutiliza cálculo de amplitud y descargador existente, cinco consultas
+  acotadas sin reintentos propios; si falla un sector, los demás permanecen.
+  Prueba real 27/12 08:05–08:07 UTC: 12/12 ventanas disponibles, tres tests
+  focales. Solo CLI manual, no graba nuevas series ni modifica núcleo 20,
+  fotografía, radar, workflow o gate. No mide flujos ni genera señales;
+  revisar licencia y cobertura prospectiva antes de integrar en producción.
