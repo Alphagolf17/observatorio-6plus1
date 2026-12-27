@@ -181,3 +181,16 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   necesaria o shocks. Pérdida firmada y porcentajes sobre invertido y total con
   caja inmóvil cuando existe. Pruebas sintéticas; no VaR, probabilidad,
   correlación, exposición cambiaria, señal o valoración del subyacente.
+
+- **Auditoría FRED point-in-time (27/12/2026):** `python auditar_fred_vintages.py
+  --file historico/fred_vintages/fred_VIXCLS.csv --as-of 2026-12-08T23:59:59Z
+  --expect 2026-11-27 --expect 2026-12-08 --expect 2026-12-05` reutiliza
+  selección de versiones existente; verifica conflictos incluso antiguos,
+  fechas y coherencia de captura. Metadatos de cobertura, no exporta valores.
+  Archivo exacto de main 0ef8fdc (2798 versiones, 2794 fechas): primera
+  captura 04/12/2026 11:40 UTC, antes de ella 0 fechas conocidas. Al corte
+  08/12: 2781 fechas capturadas, 13 primeras capturas posteriores y 17 versiones
+  posteriores (incl. revisiones). Observación 27/11 conserva captura 04/12
+  hasta revisión registrada 09/12 07:54 UTC; 08/12 no capturada hasta 10/12,
+  05/12 no figura. Información posterior solo para diagnóstico retrospectivo,
+  nunca insumo as-of. No acredita hora de publicación ni reconstruye historia.
