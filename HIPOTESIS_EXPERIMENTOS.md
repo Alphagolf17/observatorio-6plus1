@@ -138,3 +138,35 @@ Tres componentes de solapamiento, máximo tres intervalos disjuntos, no
 equivalen a episodios independientes. No se presupone éxito de inversión:
 muestra corta seleccionada por enero, disponibilidad histórica no acreditada,
 objetivo no prueba un suelo real ni calidad predictiva. Reserva 2020+ intacta.
+
+### H-REG-001/v2 · corrección SPY, ensayo exploratorio 27/12/2026
+
+Protocolo previo al cálculo: variante mínima independiente de v1 (sin filtro
+de caída diaria ni volumen, no modifica v1). Cierre <=90% del máximo de los
+63 cierres anteriores; alerta solo al pasar de estado anterior falso a
+verdadero. Tras hueco o calentamiento sin estado anterior acreditado no se
+emite decisión. Cohorte: todas sesiones principales Arca 2017–2019, sin
+calentamiento previo a 2017. Etiqueta +5% antes de −5% frente a apertura
+siguiente, H20 cierres, igual a DETECTOR-20-001. Criterio descriptivo previo:
+fracción de positivos entre alertas > prevalencia en misma cohorte válida;
+contar omisiones y episodios, sin calibrar ni inferir utilidad económica.
+Calendario [NYSE Group 2017–19](https://ir.theice.com/press/news-details/2016/NYSE-Group-announces-2018-and-2019-holiday-and-early-closings-calendar/default.aspx),
+incluido [cierre extraordinario 05/12/2018](https://ir.theice.com/press/news-details/2018/New-York-Stock-Exchange-to-Honor-President-George-H-W-Bush/default.aspx);
+sesiones anticipadas cuentan como un cierre. Entrada proxy ajustada, no precio
+ejecutable ni disponibilidad histórica probada. CSV SPY snapshot 19/12
+recortado antes del cálculo al 31/12/2019.
+
+Reproducción: `python experimento_correccion_spy.py --prices <CSV SPY ajustado recortado>`.
+754 sesiones esperadas y observadas; 670 válidas (64 sin señal por
+calentamiento, 20 sin maduración completa), cero imputaciones. Matriz:
+1 positivo detectado, 1 falso positivo, 603 negativos correctos, 65
+oportunidades no detectadas. Referencia nunca alerta: 0 positivos detectados,
+0 falsos positivos, 604 negativos correctos y 66 oportunidades omitidas.
+Prevalencia 66/670 (9,8507%). Dos inicios de episodio: 08/02/2018
+(recuperación sola) y 14/12/2018 (deterioro solo). 50% entre alertas,
+favorable según criterio descriptivo exclusivamente, pero n=2; 65/66
+positivos no detectados. No demuestra ventaja; no se estima intervalo de
+confianza con dos eventos ni se optimizan umbrales. Un componente de
+solapamiento y máximo 32 intervalos disjuntos en cohorte válida, no
+independencia estadística. No interpretar como probabilidad, suelo o entrada
+de inversión. Reserva 2020+ intacta.

@@ -1,0 +1,32 @@
+from datetime import date, timedelta
+from unittest import TestCase
+from unittest.mock import patch
+from pathlib import Path
+import io
+
+from experimento_correccion_spy import calendar, first_crossings, load_bars
+
+
+class CorrectionTest(TestCase):
+    def test_calendar_extraordinary_and_early(self):
+        days = calendar()
+        self.assertNotIn(date(2018, 12, 5), days)
+        self.assertIn(date(2018, 11, 23), days)
+        self.assertEqual(len(days), 754)
+
+    def test_first_crossing_not_every_stressed_session(self):
+        days = [date(2017, 1, 1) + timedelta(days=i) for i in range(70)]
+        closes = [100] * 64 + [90, 89, 92, 90, 91, 89]
+        bars = {d: (100, c) for d, c in zip(days, closes)}
+        r = first_crossings(days, bars)
+        self.assertIsNone(r[days[63]])
+        self.assertEqual([d for d in days if r[d] is True], [days[64], days[67], days[69]])
+        bars.pop(days[66])
+        self.assertIsNone(first_crossings(days, bars)[days[67]])
+
+    def test_loader_never_parses_holdout_price(self):
+        data = ("date,open,close,symbol,source,price_basis\n"
+                "2019-12-31,100,101,SPY,Yahoo Finance via yfinance,dividend_and_split_adjusted\n"
+                "2020-01-02,no-price,no-price,BAD,BAD,BAD\n")
+        with patch.object(Path, "open", return_value=io.StringIO(data)):
+            self.assertEqual(load_bars(Path("csv")), {date(2019, 12, 31): (100, 101)})

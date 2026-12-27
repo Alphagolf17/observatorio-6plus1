@@ -1,0 +1,102 @@
+"""H-REG-001/v2: ensayo exploratorio congelado, SPY 2017–2019."""
+import argparse
+import csv
+import json
+from datetime import date, timedelta
+from math import isfinite
+from pathlib import Path
+
+from lab_trajectory import trajectory_label
+from lab_detector_audit import audit_detector
+from lab_price_basis import ADJUSTED
+
+START = date(2017, 1, 1)
+HOLDOUT = date(2020, 1, 1)
+# Calendario oficial NYSE Group y cierre extraordinario 5/12/2018.
+HOLIDAYS = {
+    2017: {"01-02", "01-16", "02-20", "04-14", "05-29", "07-04", "09-04", "11-23", "12-25"},
+    2018: {"01-01", "01-15", "02-19", "03-30", "05-28", "07-04", "09-03", "11-22", "12-05", "12-25"},
+    2019: {"01-01", "01-21", "02-18", "04-19", "05-27", "07-04", "09-02", "11-28", "12-25"},
+}
+PARAMS = dict(horizon=20, holdout_start=HOLDOUT,
+              recovery_pct=5, adverse_pct=5, price_basis=ADJUSTED)
+
+
+def calendar():
+    days = (START + timedelta(days=i) for i in range((HOLDOUT - START).days))
+    return [d for d in days if d.weekday() < 5
+            and d.strftime("%m-%d") not in HOLIDAYS[d.year]]
+
+
+def load_bars(path):
+    bars = {}
+    last = None
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            d = date.fromisoformat(row["date"])
+            if d >= HOLDOUT:
+                break  # No parsear precios de reserva.
+            if last is not None and d <= last:
+                raise ValueError("Fechas no ordenadas o duplicadas")
+            last = d
+            if d < START:
+                continue
+            if (row["symbol"] != "SPY" or row["price_basis"] != ADJUSTED
+                    or row["source"] != "Yahoo Finance via yfinance"):
+                raise ValueError("Se requiere SPY USD ajustado de la fuente declarada")
+            try:
+                bars[d] = (float(row["open"]), float(row["close"]))
+            except (TypeError, ValueError):
+                bars[d] = (None, None)
+    if set(bars) - set(calendar()):
+        raise ValueError("Fechas de mercado fuera del calendario cotejado")
+    return bars
+
+
+def first_crossings(sessions, bars):
+    """Primera transición a caída >=10% desde máximo de 63 cierres anteriores."""
+    previous_state = None
+    trailing = []
+    signals = {}
+    for d in sessions:
+        close = bars.get(d, (None, None))[1]
+        if close is None or not isfinite(close) or close <= 0:
+            previous_state = None
+            trailing.clear()
+            signals[d] = None
+            continue
+        state = close <= .90 * max(trailing) if len(trailing) == 63 else None
+        signals[d] = (not previous_state and state) if previous_state is not None and state is not None else None
+        previous_state = state
+        trailing.append(close)
+        trailing = trailing[-63:]
+    return signals
+
+
+def evaluate(bars):
+    sessions = calendar()
+    signals = first_crossings(sessions, bars)
+    labels = {d: trajectory_label(d, sessions, bars, **PARAMS) for d in sessions}
+    result = audit_detector("SPY", sessions, signals, labels, **PARAMS)
+    result["observed_sessions"] = len(set(bars) & set(sessions))
+    result["alert_episode_starts"] = [d.isoformat() for d in sessions if signals[d] is True]
+    result["alerts"] = [{"day": d.isoformat(), "label_status": labels[d]["status"],
+                         "touch_order": labels[d].get("touch_order")}
+                        for d in sessions if signals[d] is True]
+    m = result["matrix"]
+    alerted = m["true_positive"] + m["false_positive"]
+    result["alert_positive_fraction_pct"] = (
+        round(100 * m["true_positive"] / alerted, 4) if alerted else None)
+    result["limitations"] = "Proxy descriptivo; disponibilidad histórica no acreditada, ventanas solapadas; no genera órdenes."
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prices", type=Path, required=True)
+    args = parser.parse_args()
+    print(json.dumps(evaluate(load_bars(args.prices)), indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
