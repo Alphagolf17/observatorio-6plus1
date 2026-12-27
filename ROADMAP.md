@@ -174,3 +174,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   explícitas completas; ausencias aparte, referencia nunca alerta y prevalencia
   observada. Reutiliza solape estructural sin inferir independencia. Piloto
   SPY 2017–2019 registrado; no genera señales ni valida inversión.
+
+- **Cartera, escenario estático EUR:** `escenario_cartera_eur` reutiliza
+  concentración y grupos directos; shock de precio EUR explícito por ISIN o
+  grupo exclusivo, incluso cero. Abstención si faltan marcas, clasificación
+  necesaria o shocks. Pérdida firmada y porcentajes sobre invertido y total con
+  caja inmóvil cuando existe. Pruebas sintéticas; no VaR, probabilidad,
+  correlación, exposición cambiaria, señal o valoración del subyacente.
