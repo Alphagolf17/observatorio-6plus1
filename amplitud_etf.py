@@ -27,6 +27,22 @@ PAIRINGS = (
     ("SOXX", "SPY", "fortaleza_relativa_semiconductores"),
     ("SOXX", "SMH", "divergencia_entre_etf_semiconductores"),
 )
+SECTOR_CONCEPT = "Fortaleza relativa de ETF sectoriales USD; no flujos de capital ni señal."
+SECTOR_INSTRUMENTS = {
+    "XLY": {"sector": "consumo discrecional", "slug": "consumer-discretionary"},
+    "XLC": {"sector": "servicios de comunicación", "slug": "communication-services"},
+    "XLB": {"sector": "materiales", "slug": "materials"},
+    "XLRE": {"sector": "inmobiliario", "slug": "real-estate"},
+}
+for ticker, metadata in SECTOR_INSTRUMENTS.items():
+    metadata.update(
+        mic="ARCX", quote_currency="USD",
+        fuente=f"https://www.ssga.com/us/en/intermediary/etfs/state-street-{metadata.pop('slug')}-select-sector-spdr-etf-{ticker.lower()}",
+        calendario="https://www.nyse.com/trade/hours-calendars",
+    )
+SECTOR_PAIRS = tuple((ticker, "SPY", meta["sector"])
+                     for ticker, meta in SECTOR_INSTRUMENTS.items())
+
 SPLIT_SOXX = date(2026, 11, 5)
 SOURCES = {
     "RSP": "https://www.invesco.com/us/en/financial-products/etfs/invesco-sp-500-equal-weight-etf.html",
@@ -113,6 +129,14 @@ def build_asia(histories, reference, now):
     out = _build(histories, reference, now, ASIA_PAIRS,
                  {s: m["fuente"] for s, m in ASIA_INSTRUMENTS.items()}, ASIA_CONCEPT, {2026, 2027})
     out["instruments"] = ASIA_INSTRUMENTS
+    out["closing_timezone"] = "America/New_York"
+    return out
+
+
+def build_sectors(histories, reference, now):
+    out = _build(histories, reference, now, SECTOR_PAIRS,
+                 {s: m["fuente"] for s, m in SECTOR_INSTRUMENTS.items()}, SECTOR_CONCEPT)
+    out["instruments"] = SECTOR_INSTRUMENTS
     out["closing_timezone"] = "America/New_York"
     return out
 
