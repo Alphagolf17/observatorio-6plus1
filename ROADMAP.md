@@ -211,3 +211,15 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   oportunidades omitidas. Criterio descriptivo positivo pero evidencia
   insuficiente, no promover. Protocolo y CLI reproducible en hipótesis,
   sin alterar v1, reserva ni producción.
+
+- **Agenda Tesoro EE. UU. (27/12/2026):** `python calendario_tesoro.py --dias 7`
+  consulta dos tablas oficiales FiscalData v2 (calendario semanal y anuncios).
+  Última fotografía semanal, confirmaciones por CUSIP y fecha de subasta,
+  autoridad del anuncio; fecha ET y hora UTC solo cuando consta cierre competitivo.
+  CLI separado de agenda_macro (que exige horas); no inventa hora de anuncio o
+  liquidación. Prueba real 27/12 17:05 UTC: 27 eventos en 7 días, ambas fuentes
+  disponibles. 13 semanas, cierre competitivo 28/12 18:00 UTC e issue 31/12,
+  contrastado con PDF oficial A_20261223_2.pdf; 17 semanas previsto 29/12
+  anuncio y 30/12 subasta según calendario tentativo. Cuatro tests focales,
+  degradación si fuente falla/vence. No importes, flujos, compras Fed ni
+  cambios en agenda conjunta/producción.
