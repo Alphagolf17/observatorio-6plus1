@@ -204,3 +204,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   focales. Solo CLI manual, no graba nuevas series ni modifica núcleo 20,
   fotografía, radar, workflow o gate. No mide flujos ni genera señales;
   revisar licencia y cobertura prospectiva antes de integrar en producción.
+
+- **Investigación H-REG-001/v2 (27/12/2026):** piloto ejecutado de primera
+  transición a corrección SPY desde máximo de 63 cierres, etiqueta H20 ±5%.
+  670 fechas válidas 2017–19 y dos alertas (1 positiva, 1 falsa); 65
+  oportunidades omitidas. Criterio descriptivo positivo pero evidencia
+  insuficiente, no promover. Protocolo y CLI reproducible en hipótesis,
+  sin alterar v1, reserva ni producción.
