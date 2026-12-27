@@ -223,3 +223,16 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   anuncio y 30/12 subasta según calendario tentativo. Cuatro tests focales,
   degradación si fuente falla/vence. No importes, flujos, compras Fed ni
   cambios en agenda conjunta/producción.
+
+- **Sondeo histórico previo a 2016 (27/12/2026):** `python sondear_historico.py
+  --symbol SPY --start 2002-01-01 --end 2016-01-01` (fin exclusivo).
+  Consulta manual única, reutiliza validación OHLCV y exige índice diario,
+  símbolo inequívoco, fechas dentro de ventana sin duplicados. SPY creación
+  y listado 22/01/1993, USD, según ficha del emisor
+  https://www.ssga.com/us/en/institutional/etfs/state-street-spdr-sp-500-etf-trust-spy.
+  Contraste Yahoo/yfinance 1.8.0, 27/12 20:02:13 UTC: 3525 filas
+  observadas 02/01/2002–31/12/2015; cuatro pruebas focales. Solo metadatos,
+  sin guardar ni redistribuir cotizaciones; no certifica calendario,
+  continuidad, disponibilidad histórica ni constituye ampliación del CSV.
+  Pendiente cotejo oficial de sesiones, ajustes, licencia y continuidad
+  antes de incorporar datos. Sin cambio en START, escritor semanal o reserva.
