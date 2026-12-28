@@ -370,3 +370,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   No se mezclan las sesiones con Nueva York. Por validar las referencias
   y la continuidad diaria, la conciliación fundamental y el calendario
   de Corea de 2027. Se mantienen los mismos límites de publicación.
+
+- **Observaciones repetidas · #60.** El registro voluntario local del
+  radar, probado el 28/12 en un directorio temporal, dio 19 observaciones
+  iniciales y 19 repetidas al repetir el cierre del 24/12. Cero cambios y
+  19 filas finales. La primera apertura de referencia queda en el 29/12,
+  posterior a la captura. Sin escritura de históricos públicos, tareas
+  nuevas ni alertas. Ver [uso](README.md#registro-voluntario-por-empresa).
