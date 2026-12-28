@@ -14,6 +14,8 @@ END = date(2017, 1, 1)
 SOURCE = "Yahoo Finance via yfinance"
 TOLERANCE = 0.001  # 10 pb de desviación relativa, predeclarado
 MIN_DATES = 20
+CANDIDATE_START = date(2002, 1, 1)
+ENDPOINT_MARGIN = timedelta(days=7)
 
 
 def load_archive(path):
@@ -71,14 +73,38 @@ def compare(archive, recent):
             "intervals_with_material_return_deviation": sum(x > TOLERANCE for x in return_errors)}
 
 
+def compare_candidate(archive, batch):
+    """Un único lote validado, separado en candidato y solape, sin persistir."""
+    anterior = sorted(d for d in batch if CANDIDATE_START <= d < START)
+    overlap = {d: v for d, v in batch.items() if START <= d < END}
+    result = compare(archive, overlap)
+    endpoints = bool(anterior and anterior[0] - CANDIDATE_START <= ENDPOINT_MARGIN
+                     and START - anterior[-1] <= ENDPOINT_MARGIN)
+    result["candidate"] = {
+        "requested_start": CANDIDATE_START.isoformat(),
+        "requested_end_exclusive": START.isoformat(),
+        "first_date": anterior[0].isoformat() if anterior else None,
+        "last_date": anterior[-1].isoformat() if anterior else None,
+        "observed_rows": len(anterior),
+        "endpoint_guard_passed": endpoints,
+        "calendar_continuity_verified": False,
+        "same_batch_as_overlap": True,
+    }
+    if not endpoints and result["status"] == "compatible_observed_overlap":
+        result.update(status="unavailable", reason="candidate_empty_or_truncated")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", required=True, type=Path)
+    parser.add_argument("--candidate", action="store_true",
+                        help="Lote único 2002–2016, sin escribir precios")
     args = parser.parse_args()
     try:
         archived, stamp = load_archive(args.archive)
-        recent, captured = download_validated("SPY", START, END)
-        result = compare(archived, recent)
+        recent, captured = download_validated("SPY", CANDIDATE_START if args.candidate else START, END)
+        result = compare_candidate(archived, recent) if args.candidate else compare(archived, recent)
         result.update(symbol="SPY", source=SOURCE, price_basis=ADJUSTED,
                       currency="USD (símbolo/emisor; CSV original sin campo moneda)",
                       archive_capture_utc=stamp.isoformat() if stamp else None,
