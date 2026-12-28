@@ -342,3 +342,12 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   No se copian las series ni se amplía el denominador de 20. Quedan las
   plazas de París y Corea con calendarios, divisas y comparadores propios.
   Véanse reglas y límites en [el registro](HIPOTESIS_EXPERIMENTOS.md#rotacion-ia-001).
+
+- **Caja y valoración por empresa · #28 y #60.** [Prueba del 28/12 con
+  cierre 24/12](PILOTO_IA_20261224.md) tras [#73](https://github.com/Alphagolf17/observatorio-6plus1/pull/73).
+  Consulta local con `--empresas --cuentas`. Disponibles 16 de 19 flujos
+  anuales aproximados y un acumulado separado. Quedan la conciliación de
+  informes extranjeros y cambios de partidas, guía y calendario de emisores,
+  beneficio normalizado, revisiones, arrendamientos, coste y vencimientos de
+  deuda. No se presupone que una serie de CDS esté disponible. La clasificación
+  sigue fuera del núcleo y de las alertas.

@@ -146,3 +146,22 @@ class DailyTests(unittest.TestCase):
                         workflow.index("python preparar_publicacion.py"))
         self.assertLess(workflow.index("persistir_publicacion.sh persistir"), workflow.index("GITHUB_STEP_SUMMARY"))
         self.assertIn("failure()", workflow)
+
+    def test_archived_company_accounts_can_fail_independently(self):
+        import io
+        args = ["informe_diario.py", "--archivo", "--consultas", "--empresas", "--cuentas"]
+        with patch("sys.argv", args), patch("sys.stdout", new_callable=io.StringIO) as stdout, \
+             patch.object(report, "archived", side_effect=[(self.multi, self.signal), (None, None)]), \
+             patch.object(report, "context", return_value=[]), \
+             patch.object(report.preapertura, "context", return_value=[]), \
+             patch.object(report.actividad_oficial, "context", return_value=[]), \
+             patch.object(report.opciones, "context", return_value=[]), \
+             patch.object(report.riesgo_ciber, "context", return_value=["ciber vigente"]), \
+             patch("radar_empresas.run", return_value={}), \
+             patch("radar_empresas.markdown", return_value=["empresas vigentes"]), \
+             patch("finanzas_ia.run", side_effect=TimeoutError("privado")):
+            report.main()
+            text = stdout.getvalue()
+            for item in ("empresas vigentes", "Cuentas de la SEC sin verificar", "ciber vigente"):
+                self.assertIn(item, text)
+            self.assertNotIn("privado", text)
