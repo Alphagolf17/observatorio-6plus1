@@ -249,3 +249,19 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   alertas/146 omisiones, 37,5% vs prevalencia 22,2388%. Criterio
   descriptivo favorable pero no validación, muestra correlacionada y
   solapada. Cinco pruebas focales, reserva intacta; no producción.
+
+- **Auditoría de solape histórico SPY (28/12/2026):** `python auditar_empalme_spy.py
+  --archive historico_inicial/market_SPY_adjusted.csv` (solo lectura 2016).
+  Reutiliza normalización de sondeo/validador OHLCV; exige mismas fechas,
+  ≥20 observaciones, mismo símbolo, base y fuente; moneda USD según ficha
+  SPY (CSV sin campo moneda, rechaza contradicción si existe). Criterio
+  predeclarado: desviación relativa >0,10% del ratio OHLC normalizado a
+  ratio de primer cierre o de cociente de retornos diarios = material.
+  Contraste snapshot 19/12 14:57:21 UTC vs recaptura Yahoo/yfinance 1.8.0
+  28/12 04:57:57 UTC, 252/252 fechas 04/01–30/12/2016; cero diferencias
+  de cobertura observada y cero materiales (máx OHLC 0,00007569%,
+  retorno relativo 0,00009048%). Cuatro focales + cuatro regresión sondeo.
+  No comprueba calendario independiente/huecos comunes, disponibilidad
+  histórica ni autorizaciones; no empalma ni graba precios, no usa reserva.
+  Repetir con descarga de extensión y validar ajustes/calendario antes de
+  ampliar archivo. No modifica escritor, radar/cron/workflows.
