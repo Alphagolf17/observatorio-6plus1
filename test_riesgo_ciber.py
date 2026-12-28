@@ -125,14 +125,16 @@ class CyberTests(unittest.TestCase):
             for key, value in source.items():
                 (root / f"{key}.json").write_text(json.dumps(value), encoding="utf-8")
             with patch.multiple(informe_diario, OUT=root, HISTORY=root, SIGNALS=root), \
+                 patch("opciones.context", return_value=["Opciones de prueba"]) as derivatives, \
                  patch("preapertura.context", return_value=["Pulso de prueba"]), \
                  patch("informe_diario.context", return_value=["Balance BCE"]), \
                  patch("riesgo_ciber.context", return_value=["Panel de prueba"]) as live, \
                  patch("sys.argv", ["informe_diario.py", "--diario", "--consultas"]):
                 informe_diario.main()
                 live.assert_called_once_with(SYNTHETIC_DAY)
+                derivatives.assert_called_once_with(SYNTHETIC_DAY)
                 text = (root / "informe_diario.md").read_text(encoding="utf-8")
-                for fragment in ("verde", "Pulso de prueba", "CIBR menos QQQ", "Balance BCE", "Panel de prueba"):
+                for fragment in ("verde", "Pulso de prueba", "CIBR menos QQQ", "Balance BCE", "Panel de prueba", "Opciones de prueba"):
                     self.assertIn(fragment, text)
                 for key, value in source.items():
                     self.assertEqual((root / f"{key}.json").read_text(encoding="utf-8"), json.dumps(value))
