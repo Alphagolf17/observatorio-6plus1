@@ -279,3 +279,17 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   no validación de calendario, ajustes fuera del solape, disponibilidad
   histórica ni licencia. Pendiente cotejo oficial y licencia antes de
   guardar/ampliar archivos. No precios publicados, ni escritor/producción.
+
+- **Escáner manual de industrias EE. UU. (28/12/2026):**
+  `python sectores_complementarios.py --reference 2026-12-24 --group industries`
+  compara XSW (software/servicios), XAR (aeroespacial/defensa), KRE (banca
+  regional), XBI (biotecnología) frente a SPY, 5/20/60 sesiones completas.
+  Los cuatro mandatos, USD y NYSE Arca cotejados con fichas oficiales
+  State Street enlazadas; reutiliza calendario, cálculo y descarga
+  existentes, máximo cinco consultas y degradación independiente.
+  Prueba real 28/12 14:06–14:07 UTC: cierre 24/12, 12/12 ventanas,
+  diferencias a 20 sesiones −1,317/+9,142/−14,806/−3,275 pp en ese orden.
+  Dos tests nuevos y tres regresión. Valores descriptivos, no flujos
+  ni señales; licencia de redistribución, ajustes integrales y PIT
+  no acreditados. No persiste precios ni altera grupo sectorial por defecto,
+  núcleo 20, radar, workflow, foto o gate.
