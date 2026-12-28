@@ -125,3 +125,32 @@ sin verificar. Se hacen cuatro peticiones públicas en paralelo y una quinta
 los primeros cinco días del mes, con límite total de 22 segundos en el
 informe. El BCE utiliza dos semanas para la comparación y mantiene la
 consulta completa para el uso independiente.
+
+## Samsung Electronics, SK hynix y Schneider Electric
+
+Consultar `python radar_internacional.py` para la última sesión local admitida,
+o añadir `--internacional` a `python informe_diario.py --archivo --consultas`
+para usar la fecha archivada como límite. El informe indica la fecha local
+que utilizó y mantiene estas tres empresas fuera del ranking de EE. UU.
+`python radar_internacional.py --hasta 2026-12-24 --json` muestra los
+extremos de cada ventana, fechas ausentes, errores y hora de consulta.
+
+- En Seúl se usan el [TIGER S&P 500](https://investments.miraeasset.com/tigeretf/ko/product/search/detail/index.do?ksdFund=KR7360750004)
+  y el [KODEX Semiconductor](https://m.samsungfund.com/etf/product/view.do?id=2ETF07)
+  en KRW. La exposición de Samsung va más allá de los semiconductores.
+- En París se usan [Amundi S&P 500](https://live.euronext.com/en/product/etfs/LU1681048804-XPAR/market-information)
+  y [Amundi STOXX Europe 600 Industrials](https://live.euronext.com/en/product/etfs/LU1834987890-XPAR/market-information)
+  en EUR. Los fondos son comparadores aproximados, sujetos a costes,
+  tipo de cambio y negociación local. No replican el cierre simultáneo de SPY.
+- Calendarios de [Euronext](https://www.euronext.com/en/trading/trading-hours-holidays)
+  y [KRX](https://www.tradinghours.com/markets/krx) para 2026 y 2027, con
+  [2027 provisional en Corea](https://koreamarketsbrief.com/krx-holidays-2027/).
+  Comprobar cambios extraordinarios. Se espera hasta las 17:30 de Seúl y
+  las 18:30 de París como margen conservador. Se excluyen del volumen las
+  medias sesiones parisinas, los primeros días de enero y, por precaución
+  ante cambios de horario por exámenes, los jueves de noviembre en Corea.
+- Siete consultas locales a Yahoo Finance sin persistir series. Para cada
+  acción se exigen 121 cierres ajustados consecutivos. Si falta el último,
+  se indica la fecha previa disponible y se omiten rendimientos. Para cada
+  ETF se comparan solo parejas de extremos observados, indicando los huecos
+  interiores. Sin interpolaciones, conversiones ni señales operativas.
