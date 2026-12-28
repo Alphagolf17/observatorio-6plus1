@@ -166,7 +166,10 @@ def main():
     mode.add_argument("--diario", action="store_true", help="crear la síntesis del ZIP candidato")
     mode.add_argument("--incidencia", action="store_true", help="informar de fallos sin publicar datos parciales")
     parser.add_argument("--consultas", action="store_true", help="añadir contexto oficial, mercado, opciones y ciberseguridad al consultar")
+    parser.add_argument("--empresas", action="store_true", help="añadir piloto IA por empresa al consultar el archivo")
     args = parser.parse_args()
+    if args.empresas and not (args.archivo and args.consultas):
+        parser.error("--empresas requiere --archivo --consultas")
     if args.incidencia:
         print("\n\n".join(line for line in incident() if line))
         return
@@ -183,13 +186,23 @@ def main():
     _, previous = archived(before=multi["reference_close_date"])
     lines = report(multi, signal, previous, evaluation)
     if args.consultas:
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            if args.empresas:
+                from datetime import datetime, timezone
+                from radar_empresas import run, markdown
+                pilot = pool.submit(run, date.fromisoformat(multi["reference_close_date"]),
+                                    datetime.now(timezone.utc), "ampliado")
             intraday = pool.submit(preapertura.context)
             derivatives = pool.submit(opciones.context, multi["reference_close_date"])
             activity = pool.submit(actividad_oficial.context)
             official = context()
             lines.extend(["", "## Preapertura y riesgo intradía · aparte del cierre", "",
                           *intraday.result(), "", *official, "", *activity.result(), "", *derivatives.result()])
+            if args.empresas:
+                try:
+                    lines.extend(["", *markdown(pilot.result())])
+                except Exception:
+                    lines.extend(["", "Radar por empresa sin verificar."])
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:
