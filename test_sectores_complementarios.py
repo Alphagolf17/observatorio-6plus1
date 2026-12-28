@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pandas as pd
 
-from amplitud_etf import required_sessions, SECTOR_INSTRUMENTS
+from amplitud_etf import required_sessions, SECTOR_INSTRUMENTS, INDUSTRY_INSTRUMENTS
 from sectores_complementarios import run
 
 
@@ -45,3 +45,27 @@ class SectorTest(TestCase):
             download.assert_not_called()
             self.assertEqual(result["pairs"]["XLY/SPY"]["windows"]["5"]["status"],
                              "calendar_or_close_unverified")
+
+    def test_explicit_industry_batch_only(self):
+        download = Mock(return_value=self.series)
+        result = run(self.ref, self.now, download, group="industries")
+        self.assertEqual([c.args[0] for c in download.call_args_list],
+                         ["SPY", *INDUSTRY_INSTRUMENTS])
+        self.assertEqual(set(result["instruments"]), {"XSW", "XAR", "KRE", "XBI"})
+        for pair in result["pairs"].values():
+            self.assertEqual(pair["windows"]["60"]["status"], "available")
+
+    def test_industry_missing_and_holiday(self):
+        def download(symbol, **kwargs):
+            if symbol == "XSW":
+                raise TimeoutError()
+            return self.series
+        result = run(self.ref, self.now, download, group="industries")
+        self.assertEqual(result["pairs"]["XSW/SPY"]["windows"]["20"]["status"],
+                         "missing_or_invalid_prices")
+        self.assertEqual(result["pairs"]["XBI/SPY"]["windows"]["60"]["status"], "available")
+        mock = Mock()
+        result = run(date(2026, 12, 25), self.now.replace(day=26), mock, group="industries")
+        mock.assert_not_called()
+        self.assertEqual(result["pairs"]["KRE/SPY"]["windows"]["5"]["status"],
+                         "calendar_or_close_unverified")

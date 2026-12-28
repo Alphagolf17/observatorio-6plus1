@@ -43,6 +43,22 @@ for ticker, metadata in SECTOR_INSTRUMENTS.items():
 SECTOR_PAIRS = tuple((ticker, "SPY", meta["sector"])
                      for ticker, meta in SECTOR_INSTRUMENTS.items())
 
+INDUSTRY_CONCEPT = "Fortaleza relativa de ETF de industrias USD; no flujos de capital ni señal."
+INDUSTRY_INSTRUMENTS = {
+    "XSW": {"industria": "software y servicios", "slug": "software-services"},
+    "XAR": {"industria": "aeroespacial y defensa", "slug": "aerospace-defense"},
+    "KRE": {"industria": "banca regional", "slug": "regional-banking"},
+    "XBI": {"industria": "biotecnología", "slug": "biotech"},
+}
+for ticker, metadata in INDUSTRY_INSTRUMENTS.items():
+    metadata.update(
+        mic="ARCX", quote_currency="USD",
+        fuente=f"https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-{metadata.pop('slug')}-etf-{ticker.lower()}",
+        calendario="https://www.nyse.com/trade/hours-calendars",
+    )
+INDUSTRY_PAIRS = tuple((ticker, "SPY", meta["industria"])
+                       for ticker, meta in INDUSTRY_INSTRUMENTS.items())
+
 SPLIT_SOXX = date(2026, 11, 5)
 SOURCES = {
     "RSP": "https://www.invesco.com/us/en/financial-products/etfs/invesco-sp-500-equal-weight-etf.html",
@@ -137,6 +153,14 @@ def build_sectors(histories, reference, now):
     out = _build(histories, reference, now, SECTOR_PAIRS,
                  {s: m["fuente"] for s, m in SECTOR_INSTRUMENTS.items()}, SECTOR_CONCEPT)
     out["instruments"] = SECTOR_INSTRUMENTS
+    out["closing_timezone"] = "America/New_York"
+    return out
+
+
+def build_industries(histories, reference, now):
+    out = _build(histories, reference, now, INDUSTRY_PAIRS,
+                 {s: m["fuente"] for s, m in INDUSTRY_INSTRUMENTS.items()}, INDUSTRY_CONCEPT)
+    out["instruments"] = INDUSTRY_INSTRUMENTS
     out["closing_timezone"] = "America/New_York"
     return out
 
