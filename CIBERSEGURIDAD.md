@@ -32,3 +32,18 @@ Usar **python informe_diario.py --archivo** para esta lectura sin red. En el [fl
 Si los bancos caen, se amplían los diferenciales de crédito y sube la volatilidad, revisar el riesgo de mercado antes de interpretar una subida relativa de CIBR. Una empresa puede superar a CIBR perdiendo dinero. Contrastar la cotización con la evolución de contratos, estimaciones y valoración. Los precios por sí solos no atribuyen el movimiento a la IA.
 
 Una raya o «sin verificar» indica cobertura insuficiente. No se asigna un cero. Los datos complementarios no cambian el universo base, el semáforo, el histórico ni las condiciones de publicación. Para repetir las pruebas sin proveedores, ejecutar **python -m unittest test_riesgo_ciber test_informe_diario test_validar_zip**.
+
+## Cobertura de los índices de la SEC
+
+El 28/12/2026, el índice de presentaciones de JPM ocupaba 4.663.973 bytes y
+superaba los 4 MB que admitía el lector. Se aceptan hasta 12 MB por índice
+de `data.sec.gov/submissions/`, con rechazo explícito si se excede el límite.
+Las demás consultas conservan 4 MB. Se escalonan las peticiones y se acota
+la espera según el tiempo restante, manteniendo el límite externo de 16 s.
+
+Ensayo del 28/12 con `python informe_diario.py --archivo --consultas`.
+Cierre de precios del 24/12 con 12/12 empresas y comunicaciones de 8/8
+emisores para las dos ventanas semanales completas hasta el 27/12. Tardó
+29,4 s en local. Son coberturas de pruebas distintas. Se conserva el control
+de CIK, período, formulario y apartado. La ausencia de una notificación
+en la muestra no permite descartar un incidente.

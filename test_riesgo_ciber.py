@@ -156,3 +156,24 @@ class CyberTests(unittest.TestCase):
         self.assertIn("Sin verificar.", text)
         self.assertIn("Disponible Beneficios", text)
         self.assertNotIn("detalle interno", text)
+
+    def test_large_sec_filing_index_and_explicit_size_ceiling(self):
+        url = "https://data.sec.gov/submissions/CIK0000019617.json"
+        # Los espacios permiten probar el límite sin generar datos de emisores.
+        large = b'{"ok":1}' + b' ' * 4_100_000
+        with patch.object(r, "urlopen", return_value=io.BytesIO(large)):
+            self.assertEqual(r.get_json(url), {"ok": 1})
+        for address, size in [(url,12_000_001), ("https://status.wise.com/",4_000_001)]:
+            extra = b'{}' + b' ' * (size - 2)
+            with patch.object(r, "urlopen", return_value=io.BytesIO(extra)):
+                with self.assertRaisesRegex(ValueError, "límite"):
+                    r.get_json(address)
+
+    @patch("riesgo_ciber.time.sleep")
+    @patch("riesgo_ciber.get_json")
+    def test_expired_sec_budget_makes_no_more_requests(self, network, delay):
+        with patch.object(r, "ISSUERS", {"JPM": 19617}), \
+             patch.object(r.time, "monotonic", side_effect=[100, 114]):
+            text = "\n".join(r.incidents(SESSION, NOW))
+            network.assert_not_called()
+            self.assertIn("cobertura 0/1",text)

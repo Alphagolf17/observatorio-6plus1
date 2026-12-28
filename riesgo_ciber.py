@@ -120,12 +120,18 @@ def earnings(session, now):
                 "Comprobar el cambio de ejercicio antes de interpretar el movimiento.", "", *pool.map(load, FOCUS)]
 
 
-def get_json(url):
+def get_json(url, *, timeout=5):
     request = Request(url, headers={
         "User-Agent": "Observatorio6plus1/1.0 (+https://github.com/Alphagolf17/observatorio-6plus1)",
         "Accept": "application/json"})
-    with urlopen(request, timeout=5) as response:
-        return json.loads(response.read(4_000_000))
+    # Algunos índices SEC incluyen más de 25.000 presentaciones en un solo JSON.
+    sec = url.startswith("https://data.sec.gov/submissions/")
+    limit = 12_000_000 if sec else 4_000_000
+    with urlopen(request, timeout=timeout) as response:
+        raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("Respuesta superior al límite")
+    return json.loads(raw)
 
 
 def rates(payload, kind, day):
@@ -208,9 +214,16 @@ def disclosures(payload, cik, today):
 def incidents(session, now):
     today = now.astimezone(NY).date()
 
+    # Reservar margen para normalizar y responder antes del límite externo de 16 s.
+    deadline = time.monotonic() + 13
+
     def load(cik):
         try:
-            data = get_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None
+            data = get_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json",
+                            timeout=min(remaining, 9))
             return disclosures(data, cik, today)
         except Exception:
             return None
