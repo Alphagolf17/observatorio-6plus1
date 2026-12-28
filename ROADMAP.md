@@ -293,3 +293,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   ni señales; licencia de redistribución, ajustes integrales y PIT
   no acreditados. No persiste precios ni altera grupo sectorial por defecto,
   núcleo 20, radar, workflow, foto o gate.
+
+- **Cartera, atribución de cambio EUR entre cortes:** contribuciones firmadas
+  por ISIN con unidades idénticas, marcas válidas en cada sesión, misma
+  plaza/divisa y tipo. Abstención del total si algún par no es comparable;
+  subtotal comparable etiquetado aparte. No implica simultaneidad ni ausencia
+  de operaciones, y no calcula rentabilidad, caja ni beneficio fiscal.
