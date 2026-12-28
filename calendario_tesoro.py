@@ -65,6 +65,8 @@ def parse(rows, endpoint, today):
                 raise ValueError("Anuncio oficial no acreditado")
             item["announcement_url"] = f"https://www.treasurydirect.gov/instit/annceresult/press/preanre/{a.year}/{filename}"
             clock = row["comp_auction_close_time"]
+            if isinstance(clock, str):
+                clock = clock.strip().removesuffix(" ET")
             if isinstance(clock, str) and re.fullmatch(r"(?:0[1-9]|1[0-2]):[0-5]\d [AP]M", clock):
                 local = datetime.strptime(clock, "%I:%M %p").time()
                 item["clock"] = datetime.combine(b, local, NY).astimezone(timezone.utc)

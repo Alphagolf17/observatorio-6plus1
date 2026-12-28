@@ -3,7 +3,10 @@ import argparse
 import hashlib
 import json
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from zipfile import ZipFile
+
+from calendario_radar import last_closed_day, session_end
 from pathlib import Path
 
 from preparar_publicacion import expected_session
@@ -59,16 +62,63 @@ def verified(run, artifacts, as_of, path):
             "event": run["event"], "sha256": digest}
 
 
+def scheduled(record, path, as_of):
+    """Prueba de puntualidad de una publicación programada, sin aceptar recuperaciones."""
+    run, artifacts = record["run"], record["artifacts"]
+    need(run["event"] == "schedule" and run["run_attempt"] == 1, "Disparo manual o repetido")
+    item, session = eligible(run, artifacts, as_of)
+    check = verified(run, artifacts, as_of, path)
+    with ZipFile(path) as z:
+        multi = json.loads(z.read("output/radar_multiactivo.json"))
+        summary = json.loads(z.read("output/registro_senales_resumen.json"))
+        signal = json.loads(z.read(f"registro_senales/senal_{session}.json"))
+        radar = json.loads(z.read("output/radar_6plus1.json"))
+        has_report = "output/informe_diario.md" in z.namelist()
+    need(summary["new_snapshot_created"] is True and summary["evaluation_version"] == 2,
+         "Falta una nueva señal v2")
+    start = utc(run["run_started_at"])
+    close = session_end("SPY", date.fromisoformat(session))
+    captured, registered = utc(radar["generated_at_utc"]), utc(signal["recorded_at_utc"])
+    generated, uploaded, end = utc(multi["generated_at_utc"]), utc(item["created_at"]), utc(run["updated_at"])
+    # GitHub expresa los metadatos de artefactos en segundos enteros.
+    need(utc(signal["radar_generated_at_utc"]) == captured and
+         close <= start <= captured <= registered <= generated < uploaded + timedelta(seconds=1),
+         "Cronología de la captura incoherente")
+    return {**check, "run_number": run["run_number"], "run_url": f"https://github.com/{REPO}/actions/runs/{run['id']}",
+            "started": start.isoformat(), "radar": captured.isoformat(), "registered": registered.isoformat(),
+            "multi": generated.isoformat(), "uploaded": uploaded.isoformat(), "finished": end.isoformat(),
+            "minutes_after_close": round((end-close).total_seconds()/60, 1), "has_report": has_report}
+
+
+def consecutive(first, second):
+    old = date.fromisoformat(first["session"])
+    new = date.fromisoformat(second["session"])
+    close = session_end("SPY", new)
+    need(close and last_closed_day("SPY", close - timedelta(seconds=1)) == old,
+         "Las sesiones son repetidas o no son contiguas")
+    need(first["run_number"] + 1 == second["run_number"] and first["run_id"] != second["run_id"]
+         and first["artifact_id"] != second["artifact_id"] and utc(first["finished"]) <= utc(second["started"]),
+         "No se puede acreditar la continuidad de las ejecuciones")
+    return {"status": "consecutive_verified", "publications": [first, second]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("metadatos", type=Path, help="JSON con run y artifacts obtenidos de GitHub")
     parser.add_argument("--zip", type=Path, help="ZIP descargado. Sin ZIP solo selecciona un candidato")
+    parser.add_argument("--anterior", nargs=2, type=Path, metavar=("META", "ZIP"),
+                        help="exigir dos ejecuciones programadas y sesiones consecutivas con ZIP íntegros")
     parser.add_argument("--revisado-en", default=datetime.now(timezone.utc).isoformat())
     args = parser.parse_args()
     try:
         record = json.loads(args.metadatos.read_text())
         as_of = utc(args.revisado_en)
-        if args.zip:
+        if args.anterior:
+            need(args.zip, "Se necesitan los dos ZIP")
+            earlier, archive = args.anterior
+            result = consecutive(scheduled(json.loads(earlier.read_text()), archive, as_of),
+                                 scheduled(record, args.zip, as_of))
+        elif args.zip:
             result = verified(record["run"], record["artifacts"], as_of, args.zip)
         else:
             artifact, session = eligible(record["run"], record["artifacts"], as_of)

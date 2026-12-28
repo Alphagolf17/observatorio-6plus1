@@ -1,5 +1,35 @@
 # Observatorio 6+1 · Hoja de ruta técnica
 
+**Prioridades del 28/12/2026 · [#60](https://github.com/Alphagolf17/observatorio-6plus1/issues/60).**
+La [recuperación del 24/12](https://github.com/Alphagolf17/observatorio-6plus1/actions/runs/52010741342)
+fue un disparo por reparación el 26/12. En UTC, radar a las 21:24:23, señal
+registrada en ese segundo, multiactivo a las 21:24:24 y ZIP subido a las 21:24:35.
+Se ha vuelto a comprobar el artefacto 17936231696, su SHA-256 de GitHub,
+las 13 series, los 20 activos y el registro v2. La señal solo existía desde
+la recuperación. Quedan dos publicaciones programadas consecutivas con
+cierres distintos por acreditar. Primeras fechas posibles 29 y 30/12.
+
+Para documentarlas se amplía el selector existente. Usar
+`python seleccionar_zip.py segunda.json --zip segunda.zip --anterior primera.json primera.zip`
+con metadatos oficiales de cada `run` y lista `artifacts` de GitHub. Comprueba
+disparo programado, primer intento, números de ejecución seguidos, sesiones
+contiguas, integridad, nueva señal y secuencia de tiempos. Si interviene otra
+ejecución se exige una pareja nueva. La hora de fin de GitHub es una cota,
+no acredita recepción del aviso privado.
+
+**Consumo en informe con consultas** · [#7](https://github.com/Alphagolf17/observatorio-6plus1/issues/7),
+[#27](https://github.com/Alphagolf17/observatorio-6plus1/issues/27) y
+[#28](https://github.com/Alphagolf17/observatorio-6plus1/issues/28).
+`actividad_oficial.py` reutiliza CFTC y calendario del Tesoro, admite
+horas con sufijo ET y distingue previsiones de anuncios. Añade la última
+publicación por clase del canal de política monetaria de la Fed. La prueba
+local del 28/12 recuperó comunicado, proyecciones y actas, dos observaciones
+de posiciones CME y ambas fuentes del Tesoro. Sin inferencia de giro monetario,
+flujos o causalidad. Las consultas son independientes y paralelas, fuera de
+señales y del histórico. Pendiente comprobar entrega en ZIP de producción
+junto con preapertura (#68) y opciones (#71). Si falla una fuente, solo
+se marca esa lectura. No se modifica la programación.
+
 **Actualización del 17/12/2026.** [Recuperación del cierre del 16/12](https://github.com/Alphagolf17/observatorio-6plus1/actions/runs/49968080934) en el segundo intento, 13 series y 20 activos. Los precios del día 15 se recuperaron sin crear una fotografía de señal para ese día. El [PR #31](https://github.com/Alphagolf17/observatorio-6plus1/pull/31) separa las evaluaciones por hora de registro de las anteriores. La reproducción sobre 29 fotografías da 55 ventanas vencidas, 38 cambios de entrada y 5 cambios de signo en SPY entre las 52 ventanas comunes. El [PR #32](https://github.com/Alphagolf17/observatorio-6plus1/pull/32) limita los reintentos transitorios.
 
 **CFTC (19/12/2026).** `python cftc_btc_tff.py` consulta las dos observaciones más recientes de [TFF Futures Only](https://www.cftc.gov/dea/futures/financial_lf.htm) para futuros estándar de BTC en CME (133741), sin microcontratos ni opciones. Pruebas focales y consulta real contrastada con la tabla oficial. Separa fecha de posición y captura UTC; no infiere hora de publicación ni mide flujos. Consulta manual, fuera del ZIP, del informe y del semáforo.
