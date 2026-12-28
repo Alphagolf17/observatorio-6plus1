@@ -258,3 +258,36 @@ Reglas exploratorias documentadas tras consultar la muestra. Para evaluar
 exigir fechas de disponibilidad, primera apertura posterior, huecos, costes,
 controles por sector y SPY, falsos positivos, caídas máximas y muestra
 reservada. El resultado actual no permite cambiar el semáforo.
+
+## CUENTAS-IA-001
+
+Complemento descriptivo de ROTACION-IA-001 para #60 y #28. Sin efecto sobre
+señales, clasificación ni órdenes. La muestra depende de las empresas actuales.
+
+- [Company Facts de la SEC](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)
+  por CIK, USD y etiqueta US GAAP. Corte conservador por día de presentación
+  anterior a la sesión. La hora de disponibilidad original no está acreditada.
+  Se consultan versiones actuales, inadecuadas para validar pronósticos pasados.
+  Se excluyen cierres contables de más de 145 días, períodos ambiguos y las
+  enmiendas detectadas en el flujo operativo seleccionado.
+- Cuatro trimestres aproximados mediante último 10-K o 10-Q acumulado más
+  el ejercicio inmediatamente anterior menos el acumulado comparable del
+  mismo 10-Q. Se exige continuidad, entre 350 y 380 días y una misma etiqueta
+  de inversión. El JSON enlaza los documentos, fechas, importes y signos.
+- Flujo libre = caja operativa menos pagos de inmovilizado, o adquisiciones
+  de activos productivos para NVDA y AMZN. No se asigna todo a IA. Los
+  arrendamientos y compromisos no pagados requieren conciliación. Una cifra
+  negativa no acredita insolvencia. Deuda a largo plazo con su parte corriente
+  solo si constan ambas. No representa deuda neta. Los ausentes quedan vacíos.
+- FCF por acción con media diluida aproximada ponderada por días. BPA diluido
+  aproximado por combinación de períodos. Puede diferir de sumar trimestres
+  por cambios de capital, especialmente con pérdidas. Desdoblamientos detectados
+  en los precios bloquean múltiplos hasta conciliar, con ajuste específico
+  para SNDK según el documento del emisor enlazado en el resultado.
+- Precio de cierre sin dividendos reinvertidos, solo para el último cierre
+  del panel, dividido por BPA positivo. Sensibilidad a recortes de BPA de 30,
+  50 y 70 % a precio constante. Sin normalización del ciclo ni previsión.
+  No se infiere que un múltiplo bajo sea una oportunidad.
+- Máximo de 17 consultas SEC por ejecución ampliada, cuatro simultáneas,
+  inicios espaciados al menos 350 ms dentro del proceso. Solo lectura,
+  sin credenciales ni persistencia del histórico bruto.

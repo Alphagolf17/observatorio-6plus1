@@ -167,7 +167,10 @@ def main():
     mode.add_argument("--incidencia", action="store_true", help="informar de fallos sin publicar datos parciales")
     parser.add_argument("--consultas", action="store_true", help="añadir contexto oficial, mercado, opciones y ciberseguridad al consultar")
     parser.add_argument("--empresas", action="store_true", help="añadir piloto IA por empresa al consultar el archivo")
+    parser.add_argument("--cuentas", action="store_true", help="contrastar el piloto local con la SEC")
     args = parser.parse_args()
+    if args.cuentas and not args.empresas:
+        parser.error("--cuentas requiere --empresas")
     if args.empresas and not (args.archivo and args.consultas):
         parser.error("--empresas requiere --archivo --consultas")
     if args.incidencia:
@@ -200,9 +203,17 @@ def main():
                           *intraday.result(), "", *official, "", *activity.result(), "", *derivatives.result()])
             if args.empresas:
                 try:
-                    lines.extend(["", *markdown(pilot.result())])
+                    snapshot = pilot.result()
+                    lines.extend(["", *markdown(snapshot)])
                 except Exception:
                     lines.extend(["", "Radar por empresa sin verificar."])
+                else:
+                    if args.cuentas:
+                        import finanzas_ia
+                        try:
+                            lines.extend(["", *finanzas_ia.markdown(finanzas_ia.run(snapshot))])
+                        except Exception:
+                            lines.extend(["", "Cuentas de la SEC sin verificar."])
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:

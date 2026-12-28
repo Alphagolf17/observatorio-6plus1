@@ -15,6 +15,13 @@ Abrir el resumen de la última ejecución correcta de [Observatorio 6+1](https:/
 
 Para leer el último cierre archivado sin red, ejecutar `python informe_diario.py --archivo`. Añadir `--consultas` para incluir el contexto oficial y las consultas complementarias del momento de lectura. No usar ese contexto posterior como evidencia de una señal antigua.
 
+Para contrastar el radar por empresa con las cuentas públicas disponibles
+antes de la sesión, ejecutar `python informe_diario.py --archivo --consultas --empresas --cuentas`.
+Es una consulta local opcional. Para descargar solo el detalle contable y sus referencias
+en JSON, usar `python finanzas_ia.py --group ampliado --json`. Véanse el
+[primer corte](PILOTO_IA_20261224.md) y el
+[método](HIPOTESIS_EXPERIMENTOS.md#cuentas-ia-001). No se vuelcan resultados al registro de alertas.
+
 El [panel de ciberseguridad y recuperación](CIBERSEGURIDAD.md) compara CIBR con QQQ y oro con bitcoin. El informe diario añade bancos, volatilidad de bonos, financiación, comunicaciones a la SEC, partes de servicio, revisiones de beneficios y doce empresas. Distingue la fecha del cierre de la hora de consulta y mantiene las seis señales originales.
 
 Ante un fallo, el resumen de Actions indica la incidencia y el ZIP oficial se mantiene sin actualizar. Si la consulta anual a Yahoo llega atrasada, se vuelve a pedir la serie diaria ajustada con fechas explícitas (365 y 180 días de margen). Cada respuesta se verifica por separado, sin empalmar precios. Se mantienen los límites de dos reintentos por referencia y seis en total. Si falta un día del registro, recuperar sus precios no crea una alerta retroactiva.
