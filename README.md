@@ -23,3 +23,29 @@ Para recuperar el último cierre pendiente, ejecutar **Run workflow** en `main`.
 
 ## Desarrollo y configuración
 Instalar las dependencias del repositorio y ejecutar `python -m unittest discover -v` para probar cambios de código. Configurar `ALPHAVANTAGE_API_KEY` y `FRED_API_KEY` como secretos de Actions cuando corresponda; nunca usar valores reales en pruebas locales publicables. Las ramas de investigación no deben escribir históricos en `main`.
+
+## Preapertura y riesgo extraordinario
+
+El semáforo pertenece a la fecha del cierre. Un ataque, un bloqueo o una decisión
+de emergencia posterior puede ser relevante incluso con cero señales adversas.
+
+- Ejecutar `python preapertura.py` para consultar el pulso del mercado por separado,
+  incluso un lunes. También aparece con `python informe_diario.py --archivo --consultas`
+  y en la síntesis diaria con consultas. Sin `--consultas` la lectura sigue siendo local.
+- El panel compara cierres de barras de cinco minutos separadas por una hora.
+  Exige 13 barras completas consecutivas y descarta la ventana si la última
+  empezó hace más de 30 minutos. Las horas son de Madrid. Un hueco, un proveedor
+  inaccesible o una pausa pueden impedir la comparación. La ausencia de datos
+  deja la referencia sin verificar y nunca cuenta como calma.
+- Yahoo Finance puede retrasar o limitar las consultas. Los símbolos de futuros
+  son continuos y pueden cambiar de vencimiento. El panel se usa para orientación.
+  Verificar el contrato concreto contra su liquidación anterior y contrastar
+  con otra fuente antes de interpretar una apertura. VIX al contado y futuros
+  de volatilidad son referencias diferentes.
+- La vigilancia privada de noticias y avisos funciona aparte de GitHub. Este
+  repositorio no incluye destinatarios, carteras, titulares ni credenciales.
+  El ZIP tampoco acredita que se haya comprobado la actualidad geopolítica.
+  En una revisión externa exigir dos fuentes independientes, fechar el hecho,
+  separar confirmación y reacción y agrupar por acontecimiento. Repetir solo
+  ante cambios materiales o una rectificación. Con los mercados cerrados,
+  indicar reacción pendiente. Preservar el semáforo y los históricos originales.

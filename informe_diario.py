@@ -1,5 +1,7 @@
 """Resumen de mercado del Observatorio. Solo el ZIP validado representa producción."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import preapertura
 from datetime import date
 import json
 import math
@@ -57,7 +59,9 @@ def report(multi, signal, previous=None, evaluation=None):
     lines = [f"# Observatorio 6+1 · Cierre de Nueva York del {session}", "",
              f"Semáforo **{risk['traffic_light']}** · {len(flags)}/6 señales adversas · "
              f"{len(rows)}/{len(ASSETS)} referencias.", ""]
-    lines.extend(["- " + detail.replace(": ", " · ") for detail in flags.values()] or ["Sin alertas según estos umbrales."])
+    lines.extend(["- " + detail.replace(": ", " · ") for detail in flags.values()] or ["Sin alertas en ese cierre según estos umbrales."])
+    lines.extend(["", "**Alcance del cierre.** Las seis señales no cubren noticias posteriores, "
+                  "conflictos ni la próxima apertura. Consultar por separado los avisos extraordinarios."])
     if previous and previous["signal_date"] < session:
         old = active(previous)
         lines.extend(["", f"## Cambios desde la fotografía del {previous['signal_date']}", ""])
@@ -177,7 +181,11 @@ def main():
     _, previous = archived(before=multi["reference_close_date"])
     lines = report(multi, signal, previous, evaluation)
     if args.consultas:
-        lines.extend(["", *context()])
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            intraday = pool.submit(preapertura.context)
+            official = context()
+            lines.extend(["", "## Preapertura y riesgo intradía · aparte del cierre", "",
+                          *intraday.result(), "", *official])
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:
