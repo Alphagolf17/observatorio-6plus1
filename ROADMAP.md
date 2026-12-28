@@ -382,3 +382,20 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   embebidos, no autentificación automática ni múltiplos/FX, no señal.
   Pendiente automatización y conciliación con valoraciones antes de
   integración; sin cambiar piloto USD, radar o workflow.
+
+- **Consistencia de fechas candidato SPY 2002–2015 (29/12/2026):**
+  `python auditar_empalme_spy.py --archive historico_inicial/market_SPY_adjusted.csv --candidate --calendar-model`.
+  Modelo independiente XNYS_Rule51_2002_2015_v1, reglas NYSE 51.10
+  y cierres generales SEC 11/06/2004, 02/01/2007, 29–30/10/2012
+  (fuentes en código); 1/1 sábado no elimina 31/12 viernes (regla
+  excepción año contable). No extrapola a otros años ni es calendario
+  de plaza certificado: prospecto SPY SEC 2009 acredita traslado de
+  NYSE Alternext a NYSE Arca 24/02/2009, antes AMEX.
+  Consulta única 28/12 22:59:42 UTC: 3525/3525 fechas exactas 2002–15,
+  ninguna faltante/adicional; 252/año salvo 2006/07 251, 2008 253,
+  2012 250. Solape 2016 252/252 y sin discrepancias materiales;
+  tres nuevos tests, 13 focales incl. regresión. Una fecha faltante
+  y otra extra se detectan pese a mismo conteo y bloquean candidato.
+  Consistencia con modelo, no continuidad oficial de negociación,
+  ajustes, disponibilidad histórica ni licencia. Sin datos persistidos,
+  reserva, cron o producción; no modifica el comportamiento por defecto.

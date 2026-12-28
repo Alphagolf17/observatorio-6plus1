@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from datetime import date, timedelta
 from pathlib import Path
-from auditar_empalme_spy import compare, load_archive, compare_candidate, main, CANDIDATE_START, END
+from auditar_empalme_spy import compare, load_archive, compare_candidate, main, CANDIDATE_START, END, modeled_dates, compare_model
 
 
 def sample():
@@ -74,3 +74,31 @@ class SpliceTest(unittest.TestCase):
         self.assertEqual(result["candidate"]["observed_rows"], 2)
         self.assertNotIn("open", result["candidate"])
         self.assertEqual(result["matched_dates"], 20)
+
+    def test_calendar_model_extraordinary_and_year_end(self):
+        days = modeled_dates()
+        for d in (date(2004,6,11), date(2007,1,2), date(2012,10,29),
+                  date(2012,10,30), date(2015,4,3)):
+            self.assertNotIn(d, days)
+        self.assertIn(date(2010,12,31), days)
+        self.assertIn(date(2012,11,23), days)
+        self.assertEqual(len(days), 3525)
+
+    def test_equal_counts_do_not_hide_missing_and_extra(self):
+        expected = modeled_dates()
+        observed = expected-{date(2004,6,10)} | {date(2004,6,11)}
+        result = compare_model(observed, expected)
+        self.assertEqual(result["observed_count"], result["expected_count"])
+        self.assertFalse(result["model_dates_match"])
+        self.assertEqual(result["missing_dates"], ["2004-06-10"])
+        self.assertEqual(result["extra_dates"], ["2004-06-11"])
+        self.assertFalse(result["venue_calendar_verified"])
+
+    def test_candidate_model_mismatch_prevents_compatible_status(self):
+        old = sample()
+        values = next(iter(old.values()))
+        observed = modeled_dates()-{date(2004,6,10)} | {date(2004,6,11)}
+        batch = {**old, **{d: values for d in observed}}
+        result = compare_candidate(old, batch, audit_model=True)
+        self.assertEqual(result["status"], "unavailable")
+        self.assertEqual(result["reason"], "candidate_model_dates_mismatch")

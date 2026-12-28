@@ -73,7 +73,60 @@ def compare(archive, recent):
             "intervals_with_material_return_deviation": sum(x > TOLERANCE for x in return_errors)}
 
 
-def compare_candidate(archive, batch):
+# Modelo de fechas solamente, no calendario de plaza acreditado.
+MODEL = "XNYS_Rule51_2002_2015_v1"
+EXTRA_CLOSURES = {date(2004,6,11), date(2007,1,2), date(2012,10,29), date(2012,10,30)}
+MODEL_SOURCES = [
+    "https://www.nyse.com/publicdocs/nyse/regulation/nyse/NYSE_Rules.pdf#page=246",
+    "https://www.sec.gov/newsroom/press-releases/2004-77-sec-confirms-closure-securities-markets-june-11-2004-observe-national-day-mourning-former-president",
+    "https://www.sec.gov/newsroom/press-releases/2006-222-sec-supports-decision-securities-markets-observe-national-day-mourning-former-president-gerald-r",
+    "https://www.sec.gov/files/rules/sro/nyse/2013/34-70099.pdf#page=5",
+    "https://www.sec.gov/Archives/edgar/data/884394/000095012309003843/y0119297e497.htm",
+]
+
+
+def modeled_dates():
+    """NYSE Rule 51.10 retrospectiva y cierres generales SEC, solo 2002–15."""
+    from dateutil.easter import easter  # dependencia existente de pandas
+    holidays = set(EXTRA_CLOSURES)
+
+    def nth_weekday(year, month, weekday, n):
+        first = date(year, month, 1)
+        return first + timedelta(days=(weekday-first.weekday())%7 + 7*(n-1))
+
+    for year in range(CANDIDATE_START.year, START.year):
+        newyear = date(year,1,1)
+        # Excepción anual: sábado 1/1 no elimina el viernes 31/12.
+        holidays.add(newyear + timedelta(days=1 if newyear.weekday()==6 else 0))
+        holidays.update((nth_weekday(year,1,0,3), nth_weekday(year,2,0,3),
+                         easter(year)-timedelta(days=2),
+                         date(year,5,31)-timedelta(days=date(year,5,31).weekday()),
+                         nth_weekday(year,9,0,1), nth_weekday(year,11,3,4)))
+        for fixed in (date(year,7,4), date(year,12,25)):
+            holidays.add(fixed + timedelta(days={5:-1,6:1}.get(fixed.weekday(),0)))
+    return {d for i in range((START-CANDIDATE_START).days)
+            if (d:=CANDIDATE_START+timedelta(days=i)).weekday()<5 and d not in holidays}
+
+
+def compare_model(observed, expected):
+    observed, expected = set(observed), set(expected)
+    missing, extra = expected-observed, observed-expected
+    return {
+        "model": MODEL, "sources": MODEL_SOURCES,
+        "expected_count": len(expected), "observed_count": len(observed),
+        "missing_dates": sorted(d.isoformat() for d in missing),
+        "extra_dates": sorted(d.isoformat() for d in extra),
+        "annual_counts": {str(y): {"model": sum(d.year==y for d in expected),
+                                  "observed": sum(d.year==y for d in observed)}
+                          for y in range(CANDIDATE_START.year,START.year)},
+        "model_dates_match": bool(expected) and not missing and not extra,
+        "venue_calendar_verified": False,
+        "limitations": "Modelo retrospectivo XNYS, no calendario oficial AMEX/Alternext/Arca. "
+                       "SPY pasa a Arca 24/02/2009. Solo fechas, no precio, PIT ni licencia.",
+    }
+
+
+def compare_candidate(archive, batch, *, audit_model=False):
     """Un único lote validado, separado en candidato y solape, sin persistir."""
     anterior = sorted(d for d in batch if CANDIDATE_START <= d < START)
     overlap = {d: v for d, v in batch.items() if START <= d < END}
@@ -92,6 +145,11 @@ def compare_candidate(archive, batch):
     }
     if not endpoints and result["status"] == "compatible_observed_overlap":
         result.update(status="unavailable", reason="candidate_empty_or_truncated")
+    if audit_model:
+        audit = compare_model(anterior, modeled_dates())
+        result["candidate"]["model_audit"] = audit
+        if not audit["model_dates_match"] and result["status"] == "compatible_observed_overlap":
+            result.update(status="unavailable", reason="candidate_model_dates_mismatch")
     return result
 
 
@@ -100,11 +158,14 @@ def main():
     parser.add_argument("--archive", required=True, type=Path)
     parser.add_argument("--candidate", action="store_true",
                         help="Lote único 2002–2016, sin escribir precios")
+    parser.add_argument("--calendar-model", action="store_true", help="Contraste retrospectivo XNYS, no certificación")
     args = parser.parse_args()
+    if args.calendar_model and not args.candidate:
+        parser.error("--calendar-model requiere --candidate")
     try:
         archived, stamp = load_archive(args.archive)
         recent, captured = download_validated("SPY", CANDIDATE_START if args.candidate else START, END)
-        result = compare_candidate(archived, recent) if args.candidate else compare(archived, recent)
+        result = compare_candidate(archived, recent, audit_model=args.calendar_model) if args.candidate else compare(archived, recent)
         result.update(symbol="SPY", source=SOURCE, price_basis=ADJUSTED,
                       currency="USD (símbolo/emisor; CSV original sin campo moneda)",
                       archive_capture_utc=stamp.isoformat() if stamp else None,
