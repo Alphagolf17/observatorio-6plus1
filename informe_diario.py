@@ -1,6 +1,7 @@
 """Resumen de mercado del Observatorio. Solo el ZIP validado representa producción."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import actividad_oficial
 import opciones
 import preapertura
 from datetime import date
@@ -182,12 +183,13 @@ def main():
     _, previous = archived(before=multi["reference_close_date"])
     lines = report(multi, signal, previous, evaluation)
     if args.consultas:
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=3) as pool:
             intraday = pool.submit(preapertura.context)
             derivatives = pool.submit(opciones.context, multi["reference_close_date"])
+            activity = pool.submit(actividad_oficial.context)
             official = context()
             lines.extend(["", "## Preapertura y riesgo intradía · aparte del cierre", "",
-                          *intraday.result(), "", *official, "", *derivatives.result()])
+                          *intraday.result(), "", *official, "", *activity.result(), "", *derivatives.result()])
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:

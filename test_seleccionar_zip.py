@@ -77,3 +77,51 @@ class SelectorTests(unittest.TestCase):
             a["created_at"] = "2026-12-04T21:16:00Z"
             with self.assertRaisesRegex(InvalidBundle, "sesión esperada"):
                 verified(run, artifacts, datetime.fromisoformat("2026-12-04T22:00:00Z"), path)
+
+
+class ConsecutiveTests(unittest.TestCase):
+    def test_scheduled_requires_first_attempt_and_new_signal(self):
+        from seleccionar_zip import scheduled
+        run, artifacts = records()
+        run.update(run_number=12, run_attempt=1)
+        record = {"run": run, "artifacts": artifacts}
+        files = sample()
+        day = files["output/radar_multiactivo.json"]["reference_close_date"]
+        stamp = "2026-12-04T11:40:00Z"
+        files["output/registro_senales_resumen.json"].update(evaluation_version=2, new_snapshot_created=True,
+                                                           results_file="resultados_v2.json", matured_outcomes=0)
+        files["registro_senales/resultados_v2.json"] = {}
+        files["output/radar_6plus1.json"].update(generated_at_utc=stamp)
+        files["registro_senales/senal_" + day + ".json"].update(radar_generated_at_utc=stamp, recorded_at_utc=stamp)
+        files["output/radar_multiactivo.json"].update(generated_at_utc=stamp)
+        files["historico_multiactivo/clasificacion_" + day + ".json"].update(generated_at_utc=stamp)
+        def check():
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "bundle.zip"
+                with ZipFile(path, "w") as z:
+                    for k, v in files.items():
+                        z.writestr(k, v if isinstance(v, str) else json.dumps(v))
+                artifacts[0].update(size_in_bytes=path.stat().st_size,
+                                    digest="sha256:" + hashlib.sha256(path.read_bytes()).hexdigest())
+                return scheduled(record, path, NOW)
+        for event, attempt in (("schedule", 2), ("push", 1), ("workflow_dispatch", 1)):
+            run.update(event=event, run_attempt=attempt)
+            with self.assertRaises(InvalidBundle):
+                check()
+        run.update(event="schedule", run_attempt=1)
+        self.assertEqual(check()["session"], day)
+        files["output/registro_senales_resumen.json"]["new_snapshot_created"] = False
+        with self.assertRaises(InvalidBundle):
+            check()
+
+    def test_holiday_and_distinct_consecutive_publications(self):
+        from seleccionar_zip import consecutive
+        first = dict(session="2026-12-24", run_number=10, run_id=11, artifact_id=12,
+                     finished="2026-12-25T09:00:00Z")
+        second = dict(session="2026-12-28", run_number=11, run_id=12, artifact_id=13,
+                      started="2026-12-29T09:00:00Z")
+        self.assertEqual(consecutive(first, second)["status"], "consecutive_verified")
+        for change in (dict(session="2026-12-24"), dict(session="2026-12-29"),
+                       dict(run_id=11), dict(artifact_id=12), dict(run_number=12)):
+            with self.assertRaises(InvalidBundle):
+                consecutive(first, {**second, **change})
