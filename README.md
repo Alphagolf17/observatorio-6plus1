@@ -103,3 +103,25 @@ por quien aporta el fichero. Verificarlo por separado antes de interpretarlo.
   por el 1 % del índice. Para Charm y Vanna se usan los dos cambios de delta
   aportados. Cada cambio se multiplica por contratos netos, 100 y spot y se
   suma en millones de USD. El resultado solo describe la muestra.
+
+## Liquidez de EE. UU.
+
+El informe con consultas incluye [la curva nominal del Tesoro](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics),
+los [repos a un día](https://www.newyorkfed.org/markets/desk-operations/repo),
+el [plan de reinversiones y compras para reservas](https://www.newyorkfed.org/markets/domestic-market-operations/monetary-policy-implementation/treasury-securities/treasury-securities-operational-details)
+y [adjudicaciones de letras](https://markets.newyorkfed.org/static/docs/markets-api.html).
+También se pueden consultar con `python liquidez_eeuu.py --json`.
+SOFR y EFFR se leen una sola vez en el apartado de financiación.
+Cada dato conserva su propia fecha y su hora de consulta. La curva compara
+vencimientos de la misma observación. En enero y otros cambios de mes se
+admite una referencia anterior explícita de hasta cinco días.
+
+Las operaciones se limitan a las diez últimas respuestas de repo y veinte
+del Tesoro en la API. Se filtran dirección, instrumento, hora de actualización
+y adjudicación. El detalle se concilia con el total. La suma observada se
+limita al período del plan, sin afirmar integridad, desglose por finalidad,
+liquidación efectiva ni equivalencia con QE. Una falta de resultados queda
+sin verificar. Se hacen cuatro peticiones públicas en paralelo y una quinta
+los primeros cinco días del mes, con límite total de 22 segundos en el
+informe. El BCE utiliza dos semanas para la comparación y mantiene la
+consulta completa para el uso independiente.

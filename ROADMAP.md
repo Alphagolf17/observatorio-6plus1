@@ -351,3 +351,15 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   beneficio normalizado, revisiones, arrendamientos, coste y vencimientos de
   deuda. No se presupone que una serie de CDS esté disponible. La clasificación
   sigue fuera del núcleo y de las alertas.
+
+- **Liquidez observada · #7, #27, #28.** El 28/12/2026 se ejecutó
+  `python informe_diario.py --archivo --consultas` con el cierre del 24/12.
+  Ensayo en 30 segundos, dentro del presupuesto de 55 del informe. Se obtuvo
+  la curva del 24/12, ambas ventanas publicadas de repos del 28/12 y el
+  programa de compras del 14/12 al 14/01. Tres adjudicaciones de letras
+  observadas en ese período hasta la consulta, con detalle conciliado, sin
+  atribución automática por finalidad. El resumen del BCE se limita a dos
+  semanas tras agotar el tiempo con cuatro. Recuperadas W50 y W51. Las doce
+  empresas de ciberseguridad tenían precios. Comunicaciones de la SEC 7/8
+  y algunos servicios parciales. Prueba local sin señales retrospectivas.
+  Falta verificar ambas entregas programadas de #60 y sus suplementos.

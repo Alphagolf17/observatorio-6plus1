@@ -19,6 +19,7 @@ SOURCES = {
     "Fed": ("actividad_oficial.py", "--fed"),
     "Tesoro": ("calendario_tesoro.py", "--dias", "7"),
     "CFTC": ("cftc_btc_tff.py",),
+    "Liquidez": ("liquidez_eeuu.py", "--json"),
 }
 
 
@@ -103,13 +104,16 @@ def query(label):
 def context(loader=query):
     def load(label):
         try:
+            if label == "Liquidez":
+                from liquidez_eeuu import markdown
+                return ["", *markdown(loader(label))]
             return {"Fed": fed, "Tesoro": treasury, "CFTC": cftc}[label](loader(label))
         except Exception:
             return [f"- {label} · sin verificar."]
 
     lines = ["## Comunicados, subastas y posiciones · información al consultar", ""]
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        for group in pool.map(load, ("Fed", "CFTC", "Tesoro")):
+    with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
+        for group in pool.map(load, ("Fed", "CFTC", "Tesoro", "Liquidez")):
             lines.extend(group)
     return lines
 
