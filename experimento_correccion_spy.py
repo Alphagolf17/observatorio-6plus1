@@ -1,4 +1,4 @@
-"""H-REG-001/v2: ensayo exploratorio congelado, SPY 2017–2019."""
+"""H-REG-001/v2: ensayo exploratorio congelado, SPY/QQQ 2017–2019."""
 import argparse
 import csv
 import json
@@ -28,7 +28,12 @@ def calendar():
             and d.strftime("%m-%d") not in HOLIDAYS[d.year]]
 
 
-def load_bars(path):
+SYMBOLS = ("SPY", "QQQ")
+
+
+def load_bars(path, symbol="SPY"):
+    if symbol not in SYMBOLS:
+        raise ValueError("Símbolo no admitido")
     bars = {}
     last = None
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -41,9 +46,9 @@ def load_bars(path):
             last = d
             if d < START:
                 continue
-            if (row["symbol"] != "SPY" or row["price_basis"] != ADJUSTED
+            if (row["symbol"] != symbol or row["price_basis"] != ADJUSTED
                     or row["source"] != "Yahoo Finance via yfinance"):
-                raise ValueError("Se requiere SPY USD ajustado de la fuente declarada")
+                raise ValueError(f"Se requiere {symbol} USD ajustado de la fuente declarada")
             try:
                 bars[d] = (float(row["open"]), float(row["close"]))
             except (TypeError, ValueError):
@@ -73,11 +78,13 @@ def first_crossings(sessions, bars):
     return signals
 
 
-def evaluate(bars):
+def evaluate(bars, symbol="SPY"):
+    if symbol not in SYMBOLS:
+        raise ValueError("Símbolo no admitido")
     sessions = calendar()
     signals = first_crossings(sessions, bars)
     labels = {d: trajectory_label(d, sessions, bars, **PARAMS) for d in sessions}
-    result = audit_detector("SPY", sessions, signals, labels, **PARAMS)
+    result = audit_detector(symbol, sessions, signals, labels, **PARAMS)
     result["observed_sessions"] = len(set(bars) & set(sessions))
     result["alert_episode_starts"] = [d.isoformat() for d in sessions if signals[d] is True]
     result["alerts"] = [{"day": d.isoformat(), "label_status": labels[d]["status"],
@@ -94,8 +101,9 @@ def evaluate(bars):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prices", type=Path, required=True)
+    parser.add_argument("--symbol", choices=SYMBOLS, default="SPY")
     args = parser.parse_args()
-    print(json.dumps(evaluate(load_bars(args.prices)), indent=2, ensure_ascii=False))
+    print(json.dumps(evaluate(load_bars(args.prices, args.symbol), args.symbol), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

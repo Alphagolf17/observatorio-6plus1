@@ -242,3 +242,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   compensaciones ordenados. Suma de contribuciones sin redondeo individual
   y abstención si faltan marcas, clasificación o shocks. No atribución
   causal, correlaciones ni probabilidades.
+
+- **H-REG-001/v2-T1 (28/12/2026):** mismo detector de corrección 63 cierres,
+  10%, H20 ±5% en QQQ 2017–19, opción explícita --symbol QQQ, SPY
+  reproducido intacto. 670 fechas válidas, 3 positivos detectados/5 falsas
+  alertas/146 omisiones, 37,5% vs prevalencia 22,2388%. Criterio
+  descriptivo favorable pero no validación, muestra correlacionada y
+  solapada. Cinco pruebas focales, reserva intacta; no producción.

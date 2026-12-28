@@ -170,3 +170,36 @@ confianza con dos eventos ni se optimizan umbrales. Un componente de
 solapamiento y máximo 32 intervalos disjuntos en cohorte válida, no
 independencia estadística. No interpretar como probabilidad, suelo o entrada
 de inversión. Reserva 2020+ intacta.
+
+### H-REG-001/v2-T1 · transporte a QQQ (28/12/2026)
+
+Criterio registrado antes de medir: exactamente v2 en QQQ, sin cambios de
+regla, umbrales, calendario de fechas ni H20, 2017–2019. Fracción de
+positivos entre alertas > prevalencia propia en válidas; informar fallos y
+omisiones, no seleccionar instrumento ni optimizar. QQQ cotiza en Nasdaq
+según [Invesco](https://www.invesco.com/qqq-etf/en/about.html); 
+[Nasdaq confirma cierre 05/12/2018](https://www.nasdaqtrader.com/TraderNews.aspx?id=ETA2018-98).
+Se usa cohorte de fechas Arca del piloto v2, cotejada contra fechas observadas
+QQQ (754/754, ninguna extra); no se certifica calendario Nasdaq completo
+independiente ni hora de publicación.
+
+Reproducción: `python experimento_correccion_spy.py --symbol QQQ --prices <CSV QQQ ajustado recortado>`.
+Mismo snapshot Yahoo 19/12/2026 14:57 UTC, ambos CSV truncados antes de
+parsear precios de 2020+, SPY por defecto. SHA256 texto CSV truncado
+(incluye cabecera, LF): SPY 05005f157836cc447fc814a3f067045883f1e791f5d4684a2d0c22dfe62c2789;
+QQQ 97f0c7f7d48411f5912a3d4bb51dfc41bbee8a9f94a7e4b71c11b657fb56ebac.
+
+| Activo | Válidas | TP | FP | TN | FN | Alertas positivas | Prevalencia |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| SPY (reproducido) | 670 | 1 | 1 | 603 | 65 | 50% | 9,8507% |
+| QQQ | 670 | 3 | 5 | 516 | 146 | 37,5% | 22,2388% |
+
+Cada cohorte excluye 64 calentamiento y 20 cola. QQQ referencia nunca
+alerta: TN 521, FN 149. Criterio descriptivo favorable, pero 146/149
+positivos omitidos y 5/8 falsas alertas; tres recuperaciones solas
+(08/02/2018, 02/04/2018, 03/06/2019); cuatro deterioros solos
+(24/10, 26/10, 16/11, 04/12/2018) y 12/11/2018 ninguno.
+Ocho primeros cruces, no ocho episodios independientes. Ambas cohortes
+un componente de solapamiento, máximo 32 intervalos disjuntos; activos
+correlacionados, no replicación independiente ni evidencia predictiva
+suficiente. Entrada ajustada proxy, no ejecución, no cambiar reglas.
