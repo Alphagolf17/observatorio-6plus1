@@ -203,3 +203,58 @@ Ocho primeros cruces, no ocho episodios independientes. Ambas cohortes
 un componente de solapamiento, máximo 32 intervalos disjuntos; activos
 correlacionados, no replicación independiente ni evidencia predictiva
 suficiente. Entrada ajustada proxy, no ejecución, no cambiar reglas.
+
+### ROTACION-IA-001
+
+Piloto descriptivo del 28/12/2026 para #60. La hipótesis es que una
+recuperación confirmada o un retroceso tras ruptura pueden separar una
+mejora individual de una subida sectorial. Sin resultados predictivos.
+Se puede repetir con `python radar_empresas.py --group ia --reference 2026-12-24`
+mientras la sesión y sus antecedentes sigan en el año móvil del proveedor.
+Omitir la fecha para el último cierre. Grupos independientes con un
+comparador económico, sin implicar pertenencia a un índice.
+
+- `ia` y `ampliado` usan SMH para chips, memorias y equipos, XLK para
+  software, redes e infraestructura tecnológica, XLC para plataformas
+  de comunicación, XLY para Amazon y XLI para equipos industriales.
+  Son aproximaciones imperfectas para empresas con varios negocios.
+  [Sectores de State Street](https://www.ssga.com/us/en/individual/capabilities/equities/sector-investing/sector-and-industry-etfs).
+- `ciber` usa las doce empresas ya definidas y CIBR, sin otra alerta.
+  `sectores` reutiliza los ocho ETF frente a SPY. `mineras` compara GDX con
+  SPY y GLD. El cociente ajustado GDX/GLD incluye ajustes de distribuciones,
+  no mide el precio de la onza ni comprueba una ruptura desde 2013.
+- `--json` muestra los cálculos completos en local. Se exigen 121 sesiones
+  consecutivas de EE. UU. con identidad, moneda USD, OHLCV y cierre ajustado
+  de Yahoo Chart. Se aplica ajustado/cierre a máximos y mínimos de cada día.
+  Sin empalmes ni relleno. Se excluyen saltos fuera de [0,5, 2] para revisión.
+  La captura actual no demuestra la versión disponible en cada fecha.
+  Rentabilidades y diferencias a 5, 20, 60 y 120 sesiones. Clasificación a
+  20 ahora y cinco sesiones antes sobre los mismos valores disponibles.
+  La mediana de volumen usa 20 sesiones completas previas. Ninguna ruptura
+  por volumen se confirma si falta esa base o cruza un desdoblamiento.
+
+Una ruptura debe cerrar por encima del máximo de las 20 sesiones anteriores
+con volumen de al menos 1,5 veces la mediana. En las cinco sesiones posteriores
+se busca un mínimo entre el nivel y un 1 % por encima, con cierre superior,
+sin haber perdido el nivel. La otra pauta exige que ayer se perforase y
+recuperase el mínimo precedente de 20 días tras caer al menos el 5 % desde el
+máximo de la ventana. Hoy se mantiene el soporte y se cierra sobre el máximo
+de ayer. Invalidación en el nivel roto o en el mínimo de la barrida, respectivamente.
+Objetivo en el primer pico en precio superior al nivel, con dos máximos
+inferiores a cada lado conocidos antes del evento. Si se alcanzó, no se
+desplaza. Tope de precio igual al menor de 1,02 por el nivel y
+(objetivo + 2 por invalidación) / 3. Es una cuenta bruta sin costes ni huecos.
+
+- **Descartada** si falla la cobertura. **Invalidada** al perder soporte
+  o fallar el retroceso. **Extendida** si el precio supera el margen
+  o se consumió el objetivo.
+- **Vigilancia** para el resto, incluida una ruptura inicial.
+  **Preparación** requiere pauta, objetivo, sesión completa y margen bruto
+  de al menos 2 a 1. **Entrada potencial** queda reservada a una revisión
+  posterior de tesis, fundamentales, valoración, próximos resultados,
+  precio vigente, costes y segunda fuente. Este piloto nunca la concede.
+
+Reglas exploratorias documentadas tras consultar la muestra. Para evaluar
+exigir fechas de disponibilidad, primera apertura posterior, huecos, costes,
+controles por sector y SPY, falsos positivos, caídas máximas y muestra
+reservada. El resultado actual no permite cambiar el semáforo.

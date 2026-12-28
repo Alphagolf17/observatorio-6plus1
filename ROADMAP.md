@@ -329,3 +329,16 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   plaza/divisa y tipo. Abstención del total si algún par no es comparable;
   subtotal comparable etiquetado aparte. No implica simultaneidad ni ausencia
   de operaciones, y no calcula rentabilidad, caja ni beneficio fiscal.
+
+- **Radar de empresas · 28/12/2026 · #60, #28 y #27.** Primera prueba con
+  `python informe_diario.py --archivo --consultas --empresas`, sesión del
+  24/12, consulta del 28/12 a las 18:50 UTC. Cobertura de precios 19/19,
+  incluidas las diez prioritarias. En pruebas independientes se obtuvieron
+  12/12 de ciberseguridad, 8/8 referencias sectoriales e industriales y
+  GDX frente a GLD y SPY. La jornada reducida dejó el volumen relativo
+  sin comparación. Evidencia descriptiva con una sola fuente de mercado,
+  sujeta a revisiones, sin prueba prospectiva. Consultas locales y
+  opcionales mientras se comprueba la estabilidad del ZIP de producción.
+  No se copian las series ni se amplía el denominador de 20. Quedan las
+  plazas de París y Corea con calendarios, divisas y comparadores propios.
+  Véanse reglas y límites en [el registro](HIPOTESIS_EXPERIMENTOS.md#rotacion-ia-001).
