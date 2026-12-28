@@ -1,6 +1,7 @@
 """Resumen de mercado del Observatorio. Solo el ZIP validado representa producción."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import opciones
 import preapertura
 from datetime import date
 import json
@@ -163,7 +164,7 @@ def main():
     mode.add_argument("--archivo", action="store_true", help="leer la última fotografía completa")
     mode.add_argument("--diario", action="store_true", help="crear la síntesis del ZIP candidato")
     mode.add_argument("--incidencia", action="store_true", help="informar de fallos sin publicar datos parciales")
-    parser.add_argument("--consultas", action="store_true", help="añadir contexto oficial, mercado y ciberseguridad al consultar")
+    parser.add_argument("--consultas", action="store_true", help="añadir contexto oficial, mercado, opciones y ciberseguridad al consultar")
     args = parser.parse_args()
     if args.incidencia:
         print("\n\n".join(line for line in incident() if line))
@@ -181,11 +182,12 @@ def main():
     _, previous = archived(before=multi["reference_close_date"])
     lines = report(multi, signal, previous, evaluation)
     if args.consultas:
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             intraday = pool.submit(preapertura.context)
+            derivatives = pool.submit(opciones.context, multi["reference_close_date"])
             official = context()
             lines.extend(["", "## Preapertura y riesgo intradía · aparte del cierre", "",
-                          *intraday.result(), "", *official])
+                          *intraday.result(), "", *official, "", *derivatives.result()])
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:

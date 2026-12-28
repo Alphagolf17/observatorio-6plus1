@@ -49,3 +49,50 @@ de emergencia posterior puede ser relevante incluso con cero señales adversas.
   separar confirmación y reacción y agrupar por acontecimiento. Repetir solo
   ante cambios materiales o una rectificación. Con los mercados cerrados,
   indicar reacción pendiente. Preservar el semáforo y los históricos originales.
+
+## Opciones del S&P 500
+
+El apartado aparece en `informe_diario.md` con `--consultas`. Para verlo aparte,
+ejecutar `python opciones.py` o indicar la sesión con `--cierre AAAA-MM-DD`.
+Las fechas de OPEX y fin de trimestre se cuentan desde el cierre indicado, con
+el calendario estadounidense de `calendario_radar.py`. Se aproxima el vencimiento
+mensual con el tercer viernes ajustado por festivos. Confirmar el contrato y su
+hora de liquidación en [Cboe](https://optionsfacts.cboe.com/).
+
+- Se consulta a Cboe para SPX, VIX, VIX3M, SKEW y put/call por volumen del
+  conjunto SPX + SPXW + SPXO y del total de productos de la página. El cálculo
+  contrasta el volumen de puts y calls con el ratio redondeado del mismo día.
+  La estructura VIX/VIX3M compara horizontes de 30 y 93 días. SKEW recoge
+  información sobre la asimetría implícita. Las variaciones exigen la sesión previa.
+- Las fuentes ausentes o discordantes quedan sin verificar. La hora de consulta
+  es distinta del cierre. Una consulta histórica puede incluir revisiones posteriores.
+  Ni la curva, ni una subida del índice con caída del VIX, ni el volumen permiten
+  identificar por sí solos el signo de las posiciones de los intermediarios.
+  El panel queda fuera del semáforo, del histórico y de las alertas.
+
+### Estimaciones opcionales de uso local
+
+El informe automático deja los niveles del collar y las sensibilidades sin verificar
+hasta disponer de fuentes adecuadas. Para investigar datos autorizados ejecutar
+`python opciones.py --cierre AAAA-MM-DD --suplemento /ruta/privada/datos.json`.
+Mantener el fichero fuera de Git y de los artefactos. Las claves opcionales
+`collar` y `dealers` contienen objetos independientes. Cada uno requiere
+`as_of` igual al cierre, `published_at` en ISO 8601 con zona horaria entre cierre
+y consulta, `source` HTTPS y `underlying` igual a SPX. El contenido es declarado
+por quien aporta el fichero. Verificarlo por separado antes de interpretarlo.
+
+- Para `collar` se exige `fund` JHEQX, una publicación de JPMorgan o la SEC,
+  `expiry` posterior al cierre y los strikes ordenados de menor a mayor
+  `short_put`, `long_put`, `short_call`. El [calendario de la estrategia](https://am.jpmorgan.com/us/en/asset-management/adv/funds/hedged-equity-fund-series/)
+  por sí solo no confirma la renovación ni sus precios.
+- Para `dealers` aportar `basis` igual a `signed_dealer_estimate`, `spot` en
+  puntos del índice y `contracts` con las series de la muestra. Cada fila lleva
+  `root` SPX o SPXW, `expiry` en AAAA-MM-DD posterior a mañana respecto al
+  cierre, `type` C o P, `strike` y `net_contracts` con signo, positivo para
+  largos. Nunca sustituirlo por el interés abierto. Para una opción larga
+  indicar `gamma_per_point`, `delta_change_1d` al avanzar un día natural y
+  `delta_change_1vol_pt` al sumar un punto porcentual de volatilidad, manteniendo
+  lo demás fijo. Para GEX se aproxima el cambio de delta multiplicando gamma
+  por el 1 % del índice. Para Charm y Vanna se usan los dos cambios de delta
+  aportados. Cada cambio se multiplica por contratos netos, 100 y spot y se
+  suma en millones de USD. El resultado solo describe la muestra.
