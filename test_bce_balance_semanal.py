@@ -42,3 +42,15 @@ class BCEBalanceTest(unittest.TestCase):
         ]:
             with self.subTest(rows=rows, meta=meta), self.assertRaises(ValueError):
                 normalize(payload(*rows, **meta), CAPTURE)
+
+    def test_summary_retains_full_query_as_default(self):
+        from unittest.mock import patch
+        import bce_balance_semanal as b
+        from contexto_oficial import COMMANDS
+        self.assertIn("--resumen", COMMANDS["Eurosistema"])
+        for short, count in [(False, 4), (True, 2)]:
+            data = payload(("2020-W48", "100"), ("2020-W49", "120"))
+            with patch.object(b, "urlopen", return_value=io.BytesIO(data.encode())) as request:
+                out = b.latest(summary=short)
+            self.assertEqual(out["weekly_change"], 20)
+            self.assertTrue(request.call_args.args[0].full_url.endswith("lastNObservations=" + str(count)))

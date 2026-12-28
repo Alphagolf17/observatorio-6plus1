@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 COMMANDS = {
     "Tesoro de EE. UU.": ("tga_diario.py", "--latest"),
-    "Eurosistema": ("bce_balance_semanal.py",),
+    "Eurosistema": ("bce_balance_semanal.py", "--resumen"),
     "Banco de Japón": ("boj_balance.py",),
     "Banco Popular de China": ("pboc_balance.py",),
     "Agenda": ("agenda_macro.py", "--dias", "7"),

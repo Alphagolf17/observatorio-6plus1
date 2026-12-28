@@ -47,7 +47,8 @@ class OfficialTests(unittest.TestCase):
                                       dict(position_date="2026-12-14", net_contracts=6)])
         lines = str(a.context(loader))
         self.assertIn("-11 desde", lines)
-        self.assertEqual(lines.count("sin verificar"), 2)
+        self.assertEqual(lines.count("sin verificar"), 3)
+        self.assertIn("Liquidez · sin verificar", lines)
         self.assertNotIn("privado", lines)
         stale = loader("CFTC")
         stale["captured_at_utc"] = "2027-01-21T23:00:00Z"

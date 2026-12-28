@@ -5,7 +5,7 @@ import io
 import json
 import re
 from datetime import date, datetime, timedelta, timezone
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 SERIES = "ILM.W.U2.C.T000000.Z5.Z01"
 SOURCE = f"https://data.ecb.europa.eu/data/datasets/ILM/{SERIES}"
@@ -53,8 +53,11 @@ def normalize(payload, retrieved_at):
             "observations": [observations[week] for week in sorted(observations)]}
 
 
-def latest():
-    with urlopen(API, timeout=15) as result:
+def latest(*, summary=False):
+    # La síntesis solo consume dos semanas. Mantener cuatro en la consulta completa.
+    url = API.replace("lastNObservations=4", "lastNObservations=2") if summary else API
+    request = Request(url, headers={"User-Agent":"Mozilla/5.0 (compatible; Observatorio6plus1/1.0)"})
+    with urlopen(request, timeout=15) as result:
         raw = result.read(131073)
         if len(raw) > 131072:
             raise ValueError("Respuesta del BCE demasiado grande")
@@ -65,8 +68,9 @@ def latest():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
-    print(json.dumps(latest(), ensure_ascii=False, indent=2))
+    parser.add_argument("--resumen", action="store_true", help="consultar dos semanas para el informe")
+    args = parser.parse_args()
+    print(json.dumps(latest(summary=args.resumen), ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
