@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 import io
 
-from experimento_correccion_spy import calendar, first_crossings, load_bars
+from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate
 
 
 class CorrectionTest(TestCase):
@@ -30,3 +30,22 @@ class CorrectionTest(TestCase):
                 "2020-01-02,no-price,no-price,BAD,BAD,BAD\n")
         with patch.object(Path, "open", return_value=io.StringIO(data)):
             self.assertEqual(load_bars(Path("csv")), {date(2019, 12, 31): (100, 101)})
+
+    def test_explicit_qqq_rejects_spy_and_preserves_cutoff(self):
+        data = ("date,open,close,symbol,source,price_basis\n"
+                "2019-12-31,100,101,QQQ,Yahoo Finance via yfinance,dividend_and_split_adjusted\n"
+                "2020-01-02,no-price,no-price,BAD,BAD,BAD\n")
+        with patch.object(Path, "open", return_value=io.StringIO(data)):
+            self.assertEqual(load_bars(Path("csv"), "QQQ"), {date(2019, 12, 31): (100, 101)})
+        with patch.object(Path, "open", return_value=io.StringIO(data)):
+            with self.assertRaises(ValueError):
+                load_bars(Path("csv"))
+
+    def test_symbol_changes_only_identity(self):
+        days = calendar()
+        bars = {d: (100, 90 if i == 64 else 100) for i, d in enumerate(days)}
+        spy = evaluate(bars)
+        qqq = evaluate(bars, "QQQ")
+        self.assertEqual(spy["matrix"], qqq["matrix"])
+        self.assertEqual(spy["alerts"], qqq["alerts"])
+        self.assertEqual(qqq["universe"], "QQQ")
