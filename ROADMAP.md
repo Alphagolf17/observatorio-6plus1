@@ -370,3 +370,15 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   No se mezclan las sesiones con Nueva York. Por validar las referencias
   y la continuidad diaria, la conciliación fundamental y el calendario
   de Corea de 2027. Se mantienen los mismos límites de publicación.
+
+- **Caja manual ASML/TSM (28/12/2026):** CLI `finanzas_ia_extranjeras.py`
+  explícita FY+9M−9M comparable, convierte unidades locales a millones,
+  excluye fecha de presentación igual/posterior a referencia, períodos
+  incoherentes, bases mezcladas y PPE neta. TSM anual 6-K Taiwan-IFRS
+  en vez de 20-F IASB, ASML US GAAP. Contraste de estados SEC primarios,
+  FCF proxy LTM ASML 21.162,3 M EUR, TSM 1.480.748,731 M TWD;
+  fuentes/fechas y contrato en PILOTO_IA_20261224.md. Cuatro focales,
+  entrada CLI real 28/12 20:00 UTC con transcripción local; sin datos
+  embebidos, no autentificación automática ni múltiplos/FX, no señal.
+  Pendiente automatización y conciliación con valoraciones antes de
+  integración; sin cambiar piloto USD, radar o workflow.
