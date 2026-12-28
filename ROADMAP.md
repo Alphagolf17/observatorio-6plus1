@@ -363,3 +363,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   empresas de ciberseguridad tenían precios. Comunicaciones de la SEC 7/8
   y algunos servicios parciales. Prueba local sin señales retrospectivas.
   Falta verificar ambas entregas programadas de #60 y sus suplementos.
+
+- **Plazas locales · #60.** [Prueba de Seúl y París](PILOTO_IA_20261224.md#comprobación-internacional-por-separado).
+  El piloto cubre las tres acciones por separado con fondos comparables
+  en EUR y KRW. Consultar con `--archivo --consultas --internacional`.
+  No se mezclan las sesiones con Nueva York. Por validar las referencias
+  y la continuidad diaria, la conciliación fundamental y el calendario
+  de Corea de 2027. Se mantienen los mismos límites de publicación.

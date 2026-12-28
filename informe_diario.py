@@ -168,11 +168,12 @@ def main():
     parser.add_argument("--consultas", action="store_true", help="añadir contexto oficial, mercado, opciones y ciberseguridad al consultar")
     parser.add_argument("--empresas", action="store_true", help="añadir piloto IA por empresa al consultar el archivo")
     parser.add_argument("--cuentas", action="store_true", help="contrastar el piloto local con la SEC")
+    parser.add_argument("--internacional", action="store_true", help="añadir Seúl y París a la lectura del archivo")
     args = parser.parse_args()
     if args.cuentas and not args.empresas:
         parser.error("--cuentas requiere --empresas")
-    if args.empresas and not (args.archivo and args.consultas):
-        parser.error("--empresas requiere --archivo --consultas")
+    if (args.empresas or args.internacional) and not (args.archivo and args.consultas):
+        parser.error("Los paneles por empresa requieren --archivo --consultas")
     if args.incidencia:
         print("\n\n".join(line for line in incident() if line))
         return
@@ -190,11 +191,16 @@ def main():
     lines = report(multi, signal, previous, evaluation)
     if args.consultas:
         with ThreadPoolExecutor(max_workers=4) as pool:
-            if args.empresas:
+            if args.empresas or args.internacional:
                 from datetime import datetime, timezone
+            if args.empresas:
                 from radar_empresas import run, markdown
                 pilot = pool.submit(run, date.fromisoformat(multi["reference_close_date"]),
                                     datetime.now(timezone.utc), "ampliado")
+            if args.internacional:
+                import radar_internacional
+                other = pool.submit(radar_internacional.run, datetime.now(timezone.utc),
+                                    date.fromisoformat(multi["reference_close_date"]))
             intraday = pool.submit(preapertura.context)
             derivatives = pool.submit(opciones.context, multi["reference_close_date"])
             activity = pool.submit(actividad_oficial.context)
@@ -214,6 +220,11 @@ def main():
                             lines.extend(["", *finanzas_ia.markdown(finanzas_ia.run(snapshot))])
                         except Exception:
                             lines.extend(["", "Cuentas de la SEC sin verificar."])
+            if args.internacional:
+                try:
+                    lines.extend(["", *radar_internacional.markdown(other.result())])
+                except Exception:
+                    lines.extend(["", "Seúl y París sin verificar."])
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:
