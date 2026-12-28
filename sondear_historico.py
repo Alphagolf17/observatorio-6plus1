@@ -10,9 +10,8 @@ END_LIMIT = date(2016, 1, 1)
 FIELDS = ("Open", "High", "Low", "Close", "Volume")
 
 
-def audit(symbol, start, end):
-    if symbol != "SPY" or not INCEPTION <= start < end <= END_LIMIT:
-        raise ValueError("Solo SPY; intervalo [inicio, fin) entre 1993-01-22 y 2016-01-01")
+def download_validated(symbol, start, end):
+    """Barras diarias en memoria; llamante limita intervalo y símbolo."""
     frame = yf.download(
         symbol, start=start.isoformat(), end=end.isoformat(), interval="1d",
         auto_adjust=True, progress=False, threads=False, actions=False,
@@ -28,15 +27,24 @@ def audit(symbol, start, end):
         raise ValueError("Columnas OHLCV ausentes o ambiguas")
     if frame.index.tz is not None or not frame.index.equals(frame.index.normalize()):
         raise ValueError("Se esperaban etiquetas de fecha diaria sin zona horaria")
-    days = []
+    bars = {}
     for stamp, record in frame.iterrows():
         day = stamp.date()
         if not start <= day < end or day.weekday() >= 5:
             raise ValueError("Fecha fuera de ventana o fin de semana")
-        validate_ohlcv(symbol, day, [float(record[col]) for col in FIELDS])
-        days.append(day)
-    if days != sorted(set(days)):
-        raise ValueError("Fechas duplicadas o desordenadas")
+        values = tuple(float(record[col]) for col in FIELDS)
+        validate_ohlcv(symbol, day, values)
+        if day in bars or (bars and day <= next(reversed(bars))):
+            raise ValueError("Fechas duplicadas o desordenadas")
+        bars[day] = values
+    return bars, captured
+
+
+def audit(symbol, start, end):
+    if symbol != "SPY" or not INCEPTION <= start < end <= END_LIMIT:
+        raise ValueError("Solo SPY; intervalo [inicio, fin) entre 1993-01-22 y 2016-01-01")
+    bars, captured = download_validated(symbol, start, end)
+    days = list(bars)
     return {
         "symbol": symbol, "requested_start": start.isoformat(),
         "requested_end_exclusive": end.isoformat(),
