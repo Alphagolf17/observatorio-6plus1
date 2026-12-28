@@ -265,3 +265,17 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   histórica ni autorizaciones; no empalma ni graba precios, no usa reserva.
   Repetir con descarga de extensión y validar ajustes/calendario antes de
   ampliar archivo. No modifica escritor, radar/cron/workflows.
+
+- **Candidato de extensión SPY en un mismo lote (28/12/2026):**
+  `python auditar_empalme_spy.py --archive historico_inicial/market_SPY_adjusted.csv --candidate`.
+  Una consulta Yahoo/yfinance 1.8.0, [2002-01-01, 2017-01-01), mismo lote
+  validado para segmento anterior y solape. Criterio previo del PR66
+  sin cambiar: 10 pb, fechas coincidentes, mínimo 20; guardia de extremos
+  del candidato a ≤7 días de límites (no acredita continuidad).
+  Contraste 28/12 07:59:05 UTC: candidato 3525 filas 02/01/2002–31/12/2015;
+  solape 252/252 fechas 2016, cero discrepancias materiales (máx OHLC
+  0,00005808%, retorno relativo 0,00009730%). Snapshot previo 19/12 14:57 UTC.
+  Dos nuevos tests, diez focales incl. regresión. Candidato observado,
+  no validación de calendario, ajustes fuera del solape, disponibilidad
+  histórica ni licencia. Pendiente cotejo oficial y licencia antes de
+  guardar/ampliar archivos. No precios publicados, ni escritor/producción.

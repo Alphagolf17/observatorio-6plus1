@@ -1,9 +1,11 @@
 import io
+import json
+from contextlib import redirect_stdout
 import unittest
 from unittest.mock import patch
 from datetime import date, timedelta
 from pathlib import Path
-from auditar_empalme_spy import compare, load_archive
+from auditar_empalme_spy import compare, load_archive, compare_candidate, main, CANDIDATE_START, END
 
 
 def sample():
@@ -43,3 +45,32 @@ class SpliceTest(unittest.TestCase):
             with patch.object(Path, "open", return_value=io.StringIO(header+wrong)):
                 with self.assertRaises(ValueError):
                     load_archive(Path("csv"))
+
+    def test_candidate_metadata_and_truncated_abstention(self):
+        old = sample()
+        values = next(iter(old.values()))
+        batch = {**old, date(2002, 1, 2): values, date(2015, 12, 31): values}
+        result = compare_candidate(old, batch)
+        self.assertEqual(result["status"], "compatible_observed_overlap")
+        self.assertEqual(result["candidate"]["observed_rows"], 2)
+        self.assertFalse(result["candidate"]["calendar_continuity_verified"])
+        self.assertTrue(result["candidate"]["same_batch_as_overlap"])
+        self.assertEqual(compare_candidate(old, old)["status"], "unavailable")
+        batch.pop(date(2002, 1, 2))
+        self.assertEqual(compare_candidate(old, batch)["status"], "unavailable")
+
+    def test_candidate_cli_one_download(self):
+        old = sample()
+        values = next(iter(old.values()))
+        batch = {**old, date(2002, 1, 2): values, date(2015, 12, 31): values}
+        out = io.StringIO()
+        with patch("sys.argv", ["auditar_empalme_spy.py", "--archive", "csv", "--candidate"]), \
+             patch("auditar_empalme_spy.load_archive", return_value=(old, None)), \
+             patch("auditar_empalme_spy.download_validated", return_value=(batch, "capture")) as download, \
+             redirect_stdout(out):
+            self.assertEqual(main(), 0)
+        download.assert_called_once_with("SPY", CANDIDATE_START, END)
+        result = json.loads(out.getvalue())
+        self.assertEqual(result["candidate"]["observed_rows"], 2)
+        self.assertNotIn("open", result["candidate"])
+        self.assertEqual(result["matched_dates"], 20)
