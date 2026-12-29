@@ -405,3 +405,20 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   Requiere saldo inicial cero acreditado, libro íntegro con orden inequívoco
   y ausencia de eventos no modelados. Conserva coste a céntimos. No fiscalidad,
   valoración de derivados/subyacentes, rentabilidad ni saldo de caja.
+
+- **Calendario empresarial Q4 2026 ASML/TSMC (29/12/2026):**
+  `python calendario_resultados_ia.py` consulta manual dos IR oficiales,
+  período explícito sin renovación automática. TSMC conferencia
+  14/01/2027 14:00 Taipei = 06:00 UTC = 07:00 Madrid; la hora de
+  publicación no está acreditada. ASML resultados Q4/año 27/01/2027
+  solo fecha (sin hora/zona inferida). Contraste 29/12 04:59 UTC:
+  TSMC HTTP 200 y parser real, ASML HTTP 403 (IR oficial visible por
+  búsqueda; evidencia manual separada, no acceso directo).
+  Opción `--asml-evidence <JSON local>` con campos source (URL IR exacta
+  de código), period="Q4 2026", event_type="quarterly_and_full_year_results_date",
+  date_announced ISO, captured_utc ISO UTC de consulta oficial, máximo
+  48h; no embebe fecha capturada ni autentifica transcripción.
+  Sin evidencia o tras caducar: parcial, no bloquea TSMC. Cuatro tests
+  focales y CLI real 2/2 (1 directo, 1 manual). Agenda programada,
+  no resultados confirmados ni dato live de ASML; no integra agenda
+  macro/informe ni modifica cron/producción.
