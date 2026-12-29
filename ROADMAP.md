@@ -476,3 +476,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   concentrar la prueba en el nuevo panel; tres tests focales.
   Complemento manual descriptivo, no flujos ni señal, sin activar
   consultas adicionales por defecto, sin --diario, ZIP o semáforo.
+
+- **Cartera, P/L no realizado indicativo EUR:** compara marca nominal válida
+  por ISIN con coste restante FIFO documental de unidades idénticas; conserva
+  fecha de corte del libro. Desglosa comparables y subtotal, total solo con
+  cobertura íntegra. Igual cantidad no certifica vigencia del coste, no
+  rentabilidad/fiscalidad ni inferencia de operaciones posteriores.
