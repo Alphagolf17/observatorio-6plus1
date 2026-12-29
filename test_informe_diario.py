@@ -165,3 +165,40 @@ class DailyTests(unittest.TestCase):
             for item in ("empresas vigentes", "Cuentas de la SEC sin verificar", "ciber vigente"):
                 self.assertIn(item, text)
             self.assertNotIn("privado", text)
+
+    def test_optional_sector_partial_and_reference_guard(self):
+        block = {"reference_close_date": SESSION, "quote_currency":"USD",
+                 "requested_at_utc":"2026-12-29T14:00:00Z",
+                 "pairs":{"XSW/SPY":{"windows":{"20":{"status":"available",
+                              "difference_pp":-1.25,"end_date":SESSION}}}}}
+        text = "\n".join(report.sector_lines(block, SESSION, "industries"))
+        self.assertIn("1/12", text)
+        self.assertIn("| XSW | — | -1,25 | — |", text)
+        self.assertIn("| KRE | — | — | — |", text)
+        block["quote_currency"] = "EUR"
+        self.assertIn("0/12", "\n".join(report.sector_lines(block, SESSION, "industries")))
+
+    def test_sector_option_only_archive_consultas(self):
+        for args in (["--archivo"], ["--diario","--consultas"], ["--incidencia","--consultas"]):
+            with patch("sys.argv", ["informe_diario.py", *args, "--sectores"]), \
+                 self.assertRaises(SystemExit):
+                report.main()
+
+    def test_sector_cli_explicit_and_partial(self):
+        import io
+        args = ["informe_diario.py","--archivo","--consultas","--sectores","industries"]
+        result = {"reference_close_date": SESSION, "quote_currency":"USD","pairs":{}}
+        with patch("sys.argv",args), patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+             patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+             patch.object(report,"context",return_value=[]), \
+             patch.object(report.preapertura,"context",return_value=[]), \
+             patch.object(report.actividad_oficial,"context",return_value=[]), \
+             patch.object(report.opciones,"context",return_value=[]), \
+             patch.object(report.riesgo_ciber,"context",return_value=[]), \
+             patch("sectores_complementarios.run",return_value=result) as sector:
+            report.main()
+            self.assertIn("Industrias complementarias", stdout.getvalue())
+            self.assertIn("0/12", stdout.getvalue())
+            self.assertEqual(sector.call_count,1)
+            self.assertEqual(sector.call_args.kwargs["group"],"industries")
+            self.assertEqual(str(sector.call_args.args[0]),SESSION)

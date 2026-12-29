@@ -464,3 +464,15 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   19 filas finales. La primera apertura de referencia queda en el 29/12,
   posterior a la captura. Sin escritura de históricos públicos, tareas
   nuevas ni alertas. Ver [uso](README.md#registro-voluntario-por-empresa).
+
+- **Panel opcional sectores/industrias en lectura de archivo (29/12/2026):**
+  `python informe_diario.py --archivo --consultas --sectores` (o
+  `--sectores industries`). Una familia explícita por llamada, reutiliza
+  PR59/69 con una consulta SPY y cuatro ETF; referencia de la fotografía,
+  cobertura de 12 ventanas y abstención si fecha, moneda o dato inválidos.
+  Contraste CLI real 29/12 13:57 UTC, blobs de archivo 24/12 comprobados
+  frente a main; industrias 12/12 ventanas, 20 sesiones XAR +9,14 pp
+  y KRE −14,81 pp frente a SPY. Otras consultas aisladas con mocks para
+  concentrar la prueba en el nuevo panel; tres tests focales.
+  Complemento manual descriptivo, no flujos ni señal, sin activar
+  consultas adicionales por defecto, sin --diario, ZIP o semáforo.
