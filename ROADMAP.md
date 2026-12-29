@@ -422,3 +422,8 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   focales y CLI real 2/2 (1 directo, 1 manual). Agenda programada,
   no resultados confirmados ni dato live de ASML; no integra agenda
   macro/informe ni modifica cron/producción.
+
+- **FIFO, extractos netos:** entrada alternativa de cargo/abono documental
+  firmado sin desglose bruto/comisión; distingue procedencia de cada lote y
+  venta, rechaza signos ambiguos e importes no conciliables. Sin imputar
+  comisión cero ni cambiar las entradas desglosadas existentes.

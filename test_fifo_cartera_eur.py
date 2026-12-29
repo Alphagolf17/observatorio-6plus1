@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 from decimal import Decimal as D
 from dataclasses import replace
-from fifo_cartera_eur import Operacion, reconstruir_fifo
+from fifo_cartera_eur import Operacion, OperacionNeta, reconstruir_fifo
 
 DIA = date(2026, 1, 7)
 ID = "instrumento-sintetico"
@@ -60,6 +60,27 @@ class TestFIFO(unittest.TestCase):
         r = self.calcular([op(1,"compra",q,"10")])
         self.assertEqual(r["cantidad_restante"], D(q))
         self.assertEqual(r["lotes_restantes"][0]["cantidad"], D(q))
+
+    def test_neto_documental_y_fuentes_mixtas(self):
+        def neto(i,lado,q,flujo):
+            return OperacionNeta(f"op{i}",ID,DIA,i,lado,D(q),D(flujo),"EUR",True)
+        r = self.calcular([neto(1,"compra","1.5","-150"),
+                           op(2,"compra","1","119"), neto(3,"venta","2","258")])
+        self.assertEqual(r["realizado_eur"], D(48))
+        self.assertEqual(r["coste_restante_eur"], D(60))
+        self.assertEqual(r["fuentes_importe"],dict(bruto_comision_documental=1,
+                                                  flujo_neto_documental=2))
+        v = r["ventas"][0]
+        self.assertEqual(v["fuente_importe"],"flujo_neto_documental")
+        self.assertEqual([x["fuente_importe"] for x in v["tramos_fifo"]],
+                         ["flujo_neto_documental","bruto_comision_documental"])
+
+    def test_neto_ambiguo(self):
+        for lado,flujo in [("compra","5"),("venta","-5"),("compra","0"),
+                           ("venta","NaN"),("compra","-1.001")]:
+            p = OperacionNeta("op2",ID,DIA,2,lado,D(1),D(flujo),"EUR",True)
+            with self.assertRaises(ValueError):
+                self.calcular([op(1,"compra","1","10"),p])
 
     def test_sin_ventas(self):
         r = self.calcular([op(1,"compra",".01","10")])
