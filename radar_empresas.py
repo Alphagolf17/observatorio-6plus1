@@ -1,10 +1,10 @@
 """Rotación por empresa al cierre. Consulta de investigación sin órdenes ni alertas."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 import json
-from math import isfinite
+from math import isclose, isfinite
 from statistics import median, mean
 from urllib.request import Request, urlopen
 
@@ -21,6 +21,7 @@ GROUPS = {"ia": FIRST, "ampliado": {**FIRST, **MORE}, "ciber": dict.fromkeys(COM
           "sectores": SECTORS, "mineras": {"GDX": "GLD"}}
 FUNDS = {"GLD", "GDX", "SPY", "CIBR", "SMH", "XLK", "XLI", *SECTORS}
 WINDOWS = (5, 20, 60, 120)
+PATTERN_VERSION = "ROTACION-IA-001.1"
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?interval=1d&range=1y&events=div%2Csplits"
 
 
@@ -33,6 +34,9 @@ class Bar:
     volume: int
     nominal: float
     split: bool = False
+    raw_high: float | None = None
+    raw_low: float | None = None
+    dividend: bool = False
 
 
 class Excluded(ValueError):
@@ -67,6 +71,7 @@ def parse(payload, symbol, expected):
             datetime.fromtimestamp(meta["regularMarketTime"], NY) < session_end("SPY", expected[-1])):
         raise Excluded("referencia atrasada")
     splits = {local_day(v["date"]) for v in series.get("events", {}).get("splits", {}).values()}
+    dividends = {local_day(v["date"]) for v in series.get("events", {}).get("dividends", {}).values()}
     quote, = series["indicators"]["quote"]
     adjusted, = series["indicators"]["adjclose"]
     rows = []
@@ -84,10 +89,36 @@ def parse(payload, symbol, expected):
             raise Excluded("ajuste inválido")
         if rows and not .5 <= close / rows[-1].close <= 2:
             raise Excluded(f"salto a revisar {day}")
-        rows.append(Bar(day, hi*factor, lo*factor, close, volume, raw, day in splits))
+        rows.append(Bar(day, hi*factor, lo*factor, close, volume, raw, day in splits,
+                        hi, lo, day in dividends))
     if [r.day for r in rows] != expected:
         raise Excluded("sesión ausente, extra, duplicada o desordenada")
     return rows
+
+
+def pattern_inputs(bars):
+    """Conservar empates nominales en cada tramo con el mismo ajuste.
+
+    Usar solo la ventana ya cerrada. Dos cocientes ajustado/nominal pueden
+    diferir por redondeo del proveedor. Anclar cada tramo a su última barra
+    sin acumular tolerancias. No redondear precios ni rendimientos.
+    """
+    out = list(bars)
+    anchor = None
+    for i in range(len(bars)-1, -1, -1):
+        bar = bars[i]
+        if bar.raw_high is None or bar.raw_low is None:
+            anchor = None
+            continue
+        factor = bar.close / bar.nominal
+        # Cuatro veces el épsilon de precisión simple, solo para el factor.
+        if anchor is None or not isclose(factor, anchor, rel_tol=4 * 2**-23):
+            anchor = factor
+        out[i] = replace(bar, high=bar.raw_high*anchor, low=bar.raw_low*anchor,
+                         close=bar.nominal*anchor)
+        if bar.dividend or bar.split:
+            anchor = None
+    return out
 
 
 def relative_volume(bars, i):
@@ -192,7 +223,7 @@ def run(day, now, group="ia", loader=fetch):
         returns = {n: change(bars, n) for n in WINDOWS}
         def excess(other):
             return {n: returns[n] - change(histories[other], n) for n in WINDOWS}
-        row = dict(pattern(bars), sector=ref, returns=returns, spy_pp=excess("SPY"), sector_pp=excess(ref),
+        row = dict(pattern(pattern_inputs(bars)), sector=ref, returns=returns, spy_pp=excess("SPY"), sector_pp=excess(ref),
                    adjusted=bars[-1].close, raw_close=bars[-1].nominal,
                    drawdown60=100*(bars[-1].close/max(b.close for b in bars[-60:])-1),
                    split_dates=[str(b.day) for b in bars if b.split])
@@ -211,6 +242,7 @@ def run(day, now, group="ia", loader=fetch):
     return dict(reference=str(day), session_end=session_end("SPY", day).isoformat(), group=group, currency="USD",
                 requested_utc=now.astimezone(timezone.utc).isoformat(), completed_utc=datetime.now(timezone.utc).isoformat(),
                 publication_time=None, source=URL, calendar="America/New_York", benchmark="SPY",
+                pattern_version=PATTERN_VERSION,
                 coverage=len(common), expected=len(universe), rows=rows, errors=errors,
                 latest=day == last_closed_day("GLD", now))
 

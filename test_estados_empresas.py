@@ -85,3 +85,25 @@ class StateTests(unittest.TestCase):
         self.assertEqual(e.next_open(datetime(2026,12,24,14,30,tzinfo=timezone.utc)),
                          "2026-12-28T14:30:00+00:00")
         self.assertIsNone(e.next_open(datetime(2028,12,31,tzinfo=timezone.utc)))
+
+    def test_new_detector_does_not_invent_transitions_in_an_existing_log(self):
+        snap = data()
+        e.record(snap, self.folder, lambda: NOW)
+        with sqlite3.connect(self.folder/e.FILE) as db:
+            db.execute("UPDATE observation SET observation_json='{}' WHERE symbol='MU'")
+        repeated = e.record(snap, self.folder, lambda: NOW)
+        self.assertEqual(repeated["new_version"], ["MU"])
+        self.assertEqual(repeated["repeated"], 10)
+        self.assertFalse(repeated["revisions"])
+        latest, stamp = advance(snap)
+        latest["rows"]["MU"]["state"] = "invalidada"
+        result = e.record(latest, self.folder, lambda: stamp)
+        self.assertEqual(result["new_version"], ["MU"])
+        self.assertEqual(result["changes"], [])
+        self.assertIn("Nueva versión", " ".join(e.markdown(result)))
+        with sqlite3.connect(self.folder/e.FILE) as db:
+            rows = db.execute("SELECT changed, observation_json FROM observation "
+                              "WHERE symbol='MU' ORDER BY session_day").fetchall()
+        self.assertEqual(rows[0], (0, "{}"))
+        self.assertEqual(rows[1][0], 0)
+        self.assertIn(r.PATTERN_VERSION, rows[1][1])
