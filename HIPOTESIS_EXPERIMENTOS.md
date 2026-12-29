@@ -291,3 +291,38 @@ señales, clasificación ni órdenes. La muestra depende de las empresas actuale
 - Máximo de 17 consultas SEC por ejecución ampliada, cuatro simultáneas,
   inicios espaciados al menos 350 ms dentro del proceso. Solo lectura,
   sin credenciales ni persistencia del histórico bruto.
+
+## ROTACION-IA-LAB-001 · diseño de comprobación
+
+Registro del 28/12/2026 previo a calcular el ensayo. Se conoce la muestra
+actual y el corte del 24/12. El universo contemporáneo y los precios
+ajustados revisables tienen sesgo de selección y de disponibilidad. Este
+ensayo histórico solo comprueba la mecánica del piloto. Quedan intactas
+las reservas de los demás experimentos y se reserva 2027 para evaluación
+prospectiva con horas de observación y primera apertura posterior.
+
+1. Congelar ROTACION-IA-001 de [#73](https://github.com/Alphagolf17/observatorio-6plus1/pull/73).
+   Grupo ampliado de 19, precios desde 02/01/2026 hasta 24/12/2026.
+   Aplicar la pauta solo con las 121 sesiones terminadas en cada corte
+   entre 30/06 y 30/11, sin datos futuros en el cálculo. Primer estado
+   de preparación de cada evento. No solapar diez sesiones en una empresa.
+2. Apertura ajustada de la sesión siguiente como hipótesis de disponibilidad.
+   Excluir huecos fuera de la zona, con apertura estrictamente superior al
+   nivel y hasta el tope inclusive. Descontar 10 puntos básicos por lado
+   y repetir a 25 en la prueba de sensibilidad. Son supuestos, sin estimar
+   comisiones reales, impuestos o divisas.
+3. Medida principal a diez sesiones inclusivas, de apertura a cierre, con
+   SPY y ETF sectorial desde y hasta los mismos instantes, costes idénticos.
+   Informar medias de diferencias netas, proporción que supera a ambos,
+   pérdidas netas y peor caída individual desde el máximo de cierres,
+   incluyendo apertura y costes. Los retornos por evento no representan cartera.
+4. Prueba separada de invalidación u objetivo antes del horizonte. Si ambos
+   se tocan el mismo día se imputa primero la pérdida salvo apertura ya por
+   encima del objetivo. Para cruces por debajo del stop, usar la apertura si
+   es peor. Objetivo como máximo aun con hueco favorable. Falso positivo
+   definido como invalidación primero. Agotar el plazo se cuenta aparte.
+5. Declarar coberturas y casos sin ventana, sin interpolar. Medir sensibilidad
+   de la ventaja media al retirar una fecha de entrada cada vez, sin asumir
+   independencia. No hacer inferencia con una sola fecha. No seleccionar
+   parámetros ni promover reglas con esta muestra. La comparación válida
+   fuera de muestra exige capturas contemporáneas y costes verificados.

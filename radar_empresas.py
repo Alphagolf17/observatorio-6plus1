@@ -251,10 +251,19 @@ def main():
     parser.add_argument("--reference", type=date.fromisoformat)
     parser.add_argument("--group", choices=GROUPS, default="ia")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--registro-local", metavar="DIRECTORIO",
+                        help="guardar estados del último cierre fuera del proyecto")
     args = parser.parse_args()
+    if args.registro_local and args.reference:
+        parser.error("El registro no admite consultas históricas explícitas")
     now = datetime.now(timezone.utc)
     result = run(args.reference or last_closed_day("GLD", now), now, args.group)
-    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2) if args.json else "\n".join(markdown(result)))
+    lines = markdown(result)
+    if args.registro_local:
+        import estados_empresas
+        result["local"] = estados_empresas.record(result, args.registro_local)
+        lines.extend(estados_empresas.markdown(result["local"]))
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2) if args.json else "\n".join(lines))
 
 
 if __name__ == "__main__":

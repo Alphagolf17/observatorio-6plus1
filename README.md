@@ -154,3 +154,20 @@ extremos de cada ventana, fechas ausentes, errores y hora de consulta.
   se indica la fecha previa disponible y se omiten rendimientos. Para cada
   ETF se comparan solo parejas de extremos observados, indicando los huecos
   interiores. Sin interpolaciones, conversiones ni señales operativas.
+
+## Registro voluntario por empresa
+
+Para conservar lecturas locales en SQLite, ejecutar
+`python radar_empresas.py --group ampliado --registro-local ~/observatorio-privado`.
+El directorio debe quedar fuera del proyecto. Sin esa opción el radar
+no escribe. No se registra una consulta con fecha elegida ni se reconstruye
+una alerta pasada. La clave es empresa y sesión, común entre listas del
+piloto. Una segunda lectura puede cubrir una ausencia. Los datos revisados
+se señalan sin sobrescribir la primera observación. Si falta un precio se
+conserva el último estado verificado, con su fecha.
+
+La tabla `observation` en `observatorio_empresas_v1.sqlite3` guarda la hora
+real, la primera apertura regular posterior, el estado, la observación
+previa y los campos técnicos para auditoría. `changed = 1` identifica un
+cambio de estado respecto a la lectura válida anterior. No se envían
+avisos ni se modifica el histórico del semáforo.
