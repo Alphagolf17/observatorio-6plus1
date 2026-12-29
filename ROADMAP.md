@@ -399,3 +399,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   Consistencia con modelo, no continuidad oficial de negociación,
   ajustes, disponibilidad histórica ni licencia. Sin datos persistidos,
   reserva, cron o producción; no modifica el comportamiento por defecto.
+
+- **Cartera, FIFO descriptivo EUR:** contravalores y comisiones documentados,
+  lotes parciales por instrumento exacto, coste vendido/restante y realizado.
+  Requiere saldo inicial cero acreditado, libro íntegro con orden inequívoco
+  y ausencia de eventos no modelados. Conserva coste a céntimos. No fiscalidad,
+  valoración de derivados/subyacentes, rentabilidad ni saldo de caja.
