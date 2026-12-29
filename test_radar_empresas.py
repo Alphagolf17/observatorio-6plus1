@@ -123,3 +123,63 @@ class CompaniesTests(unittest.TestCase):
         self.assertEqual(r.relative_volume(seq, len(seq)-1), 1)
         seq[-10] = replace(seq[-10], split=True)
         self.assertIsNone(r.relative_volume(seq, len(seq)-1))
+
+    def test_equal_high_is_not_a_breakout_and_returns_are_unchanged(self):
+        def loader(symbol):
+            payload = chart(symbol)
+            data = payload["chart"]["result"][0]["indicators"]
+            q = data["quote"][0]
+            q["close"][-2] = 102
+            q["volume"][-2] = 200
+            data["adjclose"][0]["adjclose"][-2] = 51.000004
+            return payload
+        seq = r.parse(loader("MU"), "MU", DAYS)
+        self.assertEqual(r.pattern(seq)["pattern"], "ruptura fallida")
+        adjusted = r.pattern_inputs(seq)
+        self.assertEqual(adjusted[-2].close, adjusted[-3].high)
+        self.assertEqual(seq[-2].close, 51.000004)
+        result = r.run(DAY, NOW, "ia", loader)
+        self.assertEqual(result["pattern_version"], r.PATTERN_VERSION)
+        self.assertEqual(result["rows"]["MU"]["pattern"], "sin confirmación")
+        self.assertEqual(result["rows"]["MU"]["returns"][5], r.change(seq, 5))
+        self.assertEqual(result["rows"]["MU"]["adjusted"], seq[-1].close)
+
+    def test_equal_lows_cannot_fake_a_recovery(self):
+        p = chart("MU")
+        data = p["chart"]["result"][0]["indicators"]
+        q = data["quote"][0]
+        q["high"][-1] = 104
+        q["close"][-1] = 103
+        q["low"][-1] = 99
+        q["high"][-5] = 110
+        data["adjclose"][0]["adjclose"][-2:] = [49.999998, 51.5]
+        seq = r.parse(p, "MU", DAYS)
+        self.assertEqual(r.pattern(seq)["pattern"], "recuperación confirmada")
+        self.assertEqual(r.pattern(r.pattern_inputs(seq))["pattern"], "sin confirmación")
+
+    def test_real_price_difference_survives_without_price_rounding(self):
+        p = chart("MU")
+        data = p["chart"]["result"][0]["indicators"]
+        q = data["quote"][0]
+        q["close"][-1] = q["high"][-1] = 102.00001
+        data["adjclose"][0]["adjclose"][-1] = 51.000005
+        seq = r.pattern_inputs(r.parse(p, "MU", DAYS))
+        self.assertGreater(seq[-1].close, seq[-2].high)
+        self.assertEqual(r.pattern(seq)["pattern"], "ruptura inicial")
+
+    def test_action_and_factor_boundaries_and_no_chained_tolerance(self):
+        for kind in ("dividends", "splits"):
+            p = chart("MU")
+            item, = p["chart"]["result"]
+            item["events"] = {kind: {"x": {"date": TIMES[-2]}}}
+            item["indicators"]["adjclose"][0]["adjclose"][-1] = 50.00001
+            seq = r.pattern_inputs(r.parse(p, "MU", DAYS))
+            self.assertEqual(seq[-3].close, 50)
+            self.assertAlmostEqual(seq[-2].close, 50.00001)
+        p = chart("MU")
+        adj = p["chart"]["result"][0]["indicators"]["adjclose"][0]["adjclose"]
+        adj[-4:] = [48, 50, 50.00002, 50.00004]
+        seq = r.pattern_inputs(r.parse(p, "MU", DAYS))
+        self.assertEqual(seq[-4].close, 48)
+        self.assertEqual(seq[-3].close, 50)
+        self.assertEqual(seq[-2].close, seq[-1].close)

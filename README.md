@@ -179,3 +179,20 @@ Ejecutar `python ensayo_rotacion_ia.py` para el ensayo de 19 empresas de
 a los costes. La descarga es manual. Consultar el [diseño y los resultados](HIPOTESIS_EXPERIMENTOS.md#rotacion-ia-lab-001--diseño-de-comprobación)
 antes de interpretar la muestra. Sin casos admisibles, el rendimiento
 queda sin estimar. El ensayo no emite alertas ni afecta al ZIP diario.
+
+## Empates de precio en el radar por empresa
+
+La versión `ROTACION-IA-001.1` compara máximos, mínimos y cierres con
+un factor común dentro de cada tramo de la ventana cerrada. Toma el
+cociente entre cierre ajustado y nominal de la última sesión del tramo.
+Al retroceder, abre otro tramo ante dividendos, desdoblamientos o una
+diferencia relativa del factor superior a cuatro veces el épsilon de
+precisión simple. La comparación siempre se hace contra la misma ancla.
+Esta tolerancia numérica se aplica al factor, nunca al precio. Evita que
+dos precios nominales idénticos generen por redondeo una ruptura o un
+barrido de soporte. No subsana eventos corporativos omitidos por la fuente.
+
+Las rentabilidades, los puestos y el ensayo histórico de [#84](https://github.com/Alphagolf17/observatorio-6plus1/pull/84)
+siguen usando los ajustes originales. El JSON identifica la versión.
+El registro local respeta la primera captura y separa una actualización
+del método de una revisión de datos o un cambio de estado de mercado.
