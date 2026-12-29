@@ -8,11 +8,14 @@ from lab_price_basis import validate_price_series
 ORDERS = {"recovery_then_adverse", "adverse_then_recovery", "recovery_only",
           "adverse_only", "neither"}
 POSITIVE = {"recovery_then_adverse", "recovery_only"}
+OBJECTIVES = {"recovery_before_adverse_at_closes": POSITIVE,
+              "adverse_before_recovery_at_closes": {"adverse_then_recovery", "adverse_only"}}
 
 
 def audit_detector(universe, cohort, signals, labels, *, horizon, recovery_pct,
-                   adverse_pct, price_basis, holdout_start):
-    """Objetivo fijo: recuperación antes de deterioro a cierres.
+                   adverse_pct, price_basis, holdout_start,
+                   objective="recovery_before_adverse_at_closes"):
+    """Objetivo explícito: recuperación o deterioro primero a cierres.
 
     Cohorte = fechas previstas, signal bool o None, labels de trajectory_label.
     Un ausente no equivale a false. Referencia nunca alerta y prevalencia
@@ -20,6 +23,8 @@ def audit_detector(universe, cohort, signals, labels, *, horizon, recovery_pct,
     Solape de fechas de señal a maduración, NO disponibilidad/independencia.
     """
     from math import isfinite
+    if objective not in OBJECTIVES:
+        raise ValueError("Objetivo desconocido")
     basis = validate_price_series([price_basis])
     if (not isinstance(universe, str) or not universe.strip()
             or type(horizon) is not int or horizon <= 0
@@ -59,7 +64,7 @@ def audit_detector(universe, cohort, signals, labels, *, horizon, recovery_pct,
             missing["both" if signal is None and not complete else
                     "signal" if signal is None else "label"] += 1
             continue
-        outcome = label["touch_order"] in POSITIVE
+        outcome = label["touch_order"] in OBJECTIVES[objective]
         matrix[("true" if signal == outcome else "false") +
                ("_positive" if signal else "_negative")] += 1
         intervals.append((day.toordinal(), end.toordinal()))
@@ -70,7 +75,7 @@ def audit_detector(universe, cohort, signals, labels, *, horizon, recovery_pct,
     return {
         "universe": universe, "horizon_closes": horizon, "price_basis": basis,
         "recovery_pct": recovery_pct, "adverse_pct": adverse_pct,
-        "objective": "recovery_before_adverse_at_closes",
+        "objective": objective,
         "cohort_count": len(days), "valid_count": valid,
         "excluded": {key: missing[key] for key in ("signal", "label", "both")},
         "matrix": {"true_positive": tp, "false_positive": fp,

@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 import io
 
-from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate
+from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate, sma_crossings
 
 
 class CorrectionTest(TestCase):
@@ -49,3 +49,24 @@ class CorrectionTest(TestCase):
         self.assertEqual(spy["matrix"], qqq["matrix"])
         self.assertEqual(spy["alerts"], qqq["alerts"])
         self.assertEqual(qqq["universe"], "QQQ")
+
+    def test_sma_cross_equal_and_gap_no_lookahead(self):
+        days = [date(2016,1,1)+timedelta(days=i) for i in range(203)]
+        bars = {d:(100,100 if i<200 else 99) for i,d in enumerate(days)}
+        result = sma_crossings(days,bars)
+        self.assertIsNone(result[days[199]])
+        self.assertIs(result[days[200]],True)
+        self.assertIs(result[days[201]],False)
+        bars[days[-1]] = (100,10000)
+        self.assertEqual(sma_crossings(days,bars)[days[200]],True)
+        bars.pop(days[198])
+        self.assertIsNone(sma_crossings(days,bars)[days[200]])
+
+    def test_sma_calendar_warmup_and_bounds(self):
+        self.assertEqual(len(calendar(warmup=True)),1006)
+        self.assertEqual(len(calendar()),754)
+        data = ("date,open,close,symbol,source,price_basis\n"
+                "2016-01-04,100,101,SPY,Yahoo Finance via yfinance,dividend_and_split_adjusted\n"
+                "2020-01-02,INVALID,INVALID,BAD,BAD,BAD\n")
+        with patch.object(Path,"open",return_value=io.StringIO(data)):
+            self.assertIn(date(2016,1,4),load_bars(Path("csv"),warmup=True))

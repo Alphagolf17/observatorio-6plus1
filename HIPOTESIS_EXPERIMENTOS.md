@@ -354,3 +354,30 @@ ninguno de los dos costes. Se conservan las reglas y la reserva de 2027.
   preparación por pequeñas diferencias en los ajustes de precios empatados.
   El ensayo conserva la pauta original de [#73](https://github.com/Alphagolf17/observatorio-6plus1/pull/73).
   Un cambio de datos no prueba que hubiese una alerta contemporánea.
+
+### H-REG-SMA-001 · cruce bajista SMA50/SMA200 (30/12/2026)
+
+Protocolo previo: SPY ajustado (proxy, no S&P cash) con 2016 como
+calentamiento, cohorte íntegra 2017–2019. SMA50 y SMA200 con cierres
+hasta t inclusive, alerta solo transición de SMA50 >= SMA200 a
+SMA50 < SMA200; igualdad no es bajista, reinicio si falta cierre,
+no mirar datos de t+1. Objetivo posterior positivo: −5% antes de +5%
+frente a apertura proxy siguiente, H20 cierres, exactamente etiquetas
+de H-REG-001/v2 pero dirección adversa (ninguno no es positivo).
+Criterio previo descriptivo: precisión >= prevalencia propia en válidas,
+no promover si muestra insuficiente; reportar falsas/omisiones/solape.
+No optimizar, ni modificar v2, ni consultar reserva 2020+.
+[Calendario NYSE Group 2016](https://ir.theice.com/press/news-details/2014/NYSE-Group-2016-Holiday-Calendar-and-Early-Closings/default.aspx),
+2017–19 como v2; snapshot ajustado Yahoo 19/12 14:57 UTC, mismo SHA256
+texto truncado de SPY registrado en v2-T1.
+
+Reproducción: `python experimento_correccion_spy.py --prices <CSV SPY ajustado> --detector sma50-200`.
+252/252 calentamiento, 754/754 cohorte, 734 fechas válidas, 20 excluidas
+por cola sin maduración. Matriz: 1 TP/0 FP/643 TN/90 FN, prevalencia
+91/734 =12,3978%. Una alerta 12/12/2018, deterioro solo, precisión 100%
+con n=1. Referencia nunca alerta TN 643/FN 91. Omitió 90/91 objetivos:
+resultado descriptivo favorable únicamente; evidencia insuficiente,
+no señal validada. Un componente de solapamiento, máximo 35 ventanas
+disjuntas (no independientes). No representa el índice cash, precio
+ejecutable, hora disponible histórica, causalidad ni probabilidades.
+v2 SPY por defecto reproducido sin cambio (1/1/603/65).

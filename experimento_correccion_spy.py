@@ -3,7 +3,7 @@ import argparse
 import csv
 import json
 from datetime import date, timedelta
-from math import isfinite
+from math import isfinite, fsum
 from pathlib import Path
 
 from lab_trajectory import trajectory_label
@@ -11,9 +11,11 @@ from lab_detector_audit import audit_detector
 from lab_price_basis import ADJUSTED
 
 START = date(2017, 1, 1)
+WARMUP = date(2016, 1, 1)
 HOLDOUT = date(2020, 1, 1)
 # Calendario oficial NYSE Group y cierre extraordinario 5/12/2018.
 HOLIDAYS = {
+    2016: {"01-01", "01-18", "02-15", "03-25", "05-30", "07-04", "09-05", "11-24", "12-26"},
     2017: {"01-02", "01-16", "02-20", "04-14", "05-29", "07-04", "09-04", "11-23", "12-25"},
     2018: {"01-01", "01-15", "02-19", "03-30", "05-28", "07-04", "09-03", "11-22", "12-05", "12-25"},
     2019: {"01-01", "01-21", "02-18", "04-19", "05-27", "07-04", "09-02", "11-28", "12-25"},
@@ -22,8 +24,9 @@ PARAMS = dict(horizon=20, holdout_start=HOLDOUT,
               recovery_pct=5, adverse_pct=5, price_basis=ADJUSTED)
 
 
-def calendar():
-    days = (START + timedelta(days=i) for i in range((HOLDOUT - START).days))
+def calendar(*, warmup=False):
+    start = WARMUP if warmup else START
+    days = (start + timedelta(days=i) for i in range((HOLDOUT - start).days))
     return [d for d in days if d.weekday() < 5
             and d.strftime("%m-%d") not in HOLIDAYS[d.year]]
 
@@ -31,7 +34,7 @@ def calendar():
 SYMBOLS = ("SPY", "QQQ")
 
 
-def load_bars(path, symbol="SPY"):
+def load_bars(path, symbol="SPY", *, warmup=False):
     if symbol not in SYMBOLS:
         raise ValueError("Símbolo no admitido")
     bars = {}
@@ -44,7 +47,7 @@ def load_bars(path, symbol="SPY"):
             if last is not None and d <= last:
                 raise ValueError("Fechas no ordenadas o duplicadas")
             last = d
-            if d < START:
+            if d < (WARMUP if warmup else START):
                 continue
             if (row["symbol"] != symbol or row["price_basis"] != ADJUSTED
                     or row["source"] != "Yahoo Finance via yfinance"):
@@ -53,7 +56,7 @@ def load_bars(path, symbol="SPY"):
                 bars[d] = (float(row["open"]), float(row["close"]))
             except (TypeError, ValueError):
                 bars[d] = (None, None)
-    if set(bars) - set(calendar()):
+    if set(bars) - set(calendar(warmup=warmup)):
         raise ValueError("Fechas de mercado fuera del calendario cotejado")
     return bars
 
@@ -78,13 +81,45 @@ def first_crossings(sessions, bars):
     return signals
 
 
-def evaluate(bars, symbol="SPY"):
+def sma_crossings(sessions, bars):
+    """SMA50/200 inclusive cierre de señal; no mirar precios posteriores."""
+    trailing, previous_state, signals = [], None, {}
+    for d in sessions:
+        close = bars.get(d, (None, None))[1]
+        if close is None or not isfinite(close) or close <= 0:
+            previous_state = None
+            trailing.clear()
+            signals[d] = None
+            continue
+        trailing.append(close)
+        trailing = trailing[-200:]
+        state = (fsum(trailing[-50:])/50 < fsum(trailing)/200
+                 if len(trailing) == 200 else None)
+        signals[d] = (not previous_state and state) if previous_state is not None and state is not None else None
+        previous_state = state
+    return signals
+
+
+def evaluate(bars, symbol="SPY", *, detector="correction"):
     if symbol not in SYMBOLS:
         raise ValueError("Símbolo no admitido")
     sessions = calendar()
-    signals = first_crossings(sessions, bars)
+    if detector == "sma50-200":
+        if symbol != "SPY":
+            raise ValueError("Ensayo SMA predeclarado solo SPY")
+        signals = sma_crossings(calendar(warmup=True), bars)
+        signals = {d: signals[d] for d in sessions}
+        objective = "adverse_before_recovery_at_closes"
+    elif detector == "correction":
+        signals = first_crossings(sessions, bars)
+        objective = "recovery_before_adverse_at_closes"
+    else:
+        raise ValueError("Detector desconocido")
     labels = {d: trajectory_label(d, sessions, bars, **PARAMS) for d in sessions}
-    result = audit_detector(symbol, sessions, signals, labels, **PARAMS)
+    result = audit_detector(symbol, sessions, signals, labels, objective=objective, **PARAMS)
+    if detector == "sma50-200":
+        result["detector"] = detector
+        result["warmup_observed_sessions"] = len(set(bars) & (set(calendar(warmup=True))-set(sessions)))
     result["observed_sessions"] = len(set(bars) & set(sessions))
     result["alert_episode_starts"] = [d.isoformat() for d in sessions if signals[d] is True]
     result["alerts"] = [{"day": d.isoformat(), "label_status": labels[d]["status"],
@@ -102,8 +137,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prices", type=Path, required=True)
     parser.add_argument("--symbol", choices=SYMBOLS, default="SPY")
+    parser.add_argument("--detector", choices=("correction","sma50-200"), default="correction")
     args = parser.parse_args()
-    print(json.dumps(evaluate(load_bars(args.prices, args.symbol), args.symbol), indent=2, ensure_ascii=False))
+    if args.detector == "sma50-200" and args.symbol != "SPY":
+        parser.error("Ensayo SMA predeclarado solo SPY")
+    print(json.dumps(evaluate(load_bars(args.prices, args.symbol, warmup=args.detector=="sma50-200"), args.symbol, detector=args.detector), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
