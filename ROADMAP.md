@@ -371,6 +371,63 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   y la continuidad diaria, la conciliación fundamental y el calendario
   de Corea de 2027. Se mantienen los mismos límites de publicación.
 
+- **Caja manual ASML/TSM (28/12/2026):** CLI `finanzas_ia_extranjeras.py`
+  explícita FY+9M−9M comparable, convierte unidades locales a millones,
+  excluye fecha de presentación igual/posterior a referencia, períodos
+  incoherentes, bases mezcladas y PPE neta. TSM anual 6-K Taiwan-IFRS
+  en vez de 20-F IASB, ASML US GAAP. Contraste de estados SEC primarios,
+  FCF proxy LTM ASML 21.162,3 M EUR, TSM 1.480.748,731 M TWD;
+  fuentes/fechas y contrato en PILOTO_IA_20261224.md. Cuatro focales,
+  entrada CLI real 28/12 20:00 UTC con transcripción local; sin datos
+  embebidos, no autentificación automática ni múltiplos/FX, no señal.
+  Pendiente automatización y conciliación con valoraciones antes de
+  integración; sin cambiar piloto USD, radar o workflow.
+
+- **Consistencia de fechas candidato SPY 2002–2015 (29/12/2026):**
+  `python auditar_empalme_spy.py --archive historico_inicial/market_SPY_adjusted.csv --candidate --calendar-model`.
+  Modelo independiente XNYS_Rule51_2002_2015_v1, reglas NYSE 51.10
+  y cierres generales SEC 11/06/2004, 02/01/2007, 29–30/10/2012
+  (fuentes en código); 1/1 sábado no elimina 31/12 viernes (regla
+  excepción año contable). No extrapola a otros años ni es calendario
+  de plaza certificado: prospecto SPY SEC 2009 acredita traslado de
+  NYSE Alternext a NYSE Arca 24/02/2009, antes AMEX.
+  Consulta única 28/12 22:59:42 UTC: 3525/3525 fechas exactas 2002–15,
+  ninguna faltante/adicional; 252/año salvo 2006/07 251, 2008 253,
+  2012 250. Solape 2016 252/252 y sin discrepancias materiales;
+  tres nuevos tests, 13 focales incl. regresión. Una fecha faltante
+  y otra extra se detectan pese a mismo conteo y bloquean candidato.
+  Consistencia con modelo, no continuidad oficial de negociación,
+  ajustes, disponibilidad histórica ni licencia. Sin datos persistidos,
+  reserva, cron o producción; no modifica el comportamiento por defecto.
+
+- **Cartera, FIFO descriptivo EUR:** contravalores y comisiones documentados,
+  lotes parciales por instrumento exacto, coste vendido/restante y realizado.
+  Requiere saldo inicial cero acreditado, libro íntegro con orden inequívoco
+  y ausencia de eventos no modelados. Conserva coste a céntimos. No fiscalidad,
+  valoración de derivados/subyacentes, rentabilidad ni saldo de caja.
+
+- **Calendario empresarial Q4 2026 ASML/TSMC (29/12/2026):**
+  `python calendario_resultados_ia.py` consulta manual dos IR oficiales,
+  período explícito sin renovación automática. TSMC conferencia
+  14/01/2027 14:00 Taipei = 06:00 UTC = 07:00 Madrid; la hora de
+  publicación no está acreditada. ASML resultados Q4/año 27/01/2027
+  solo fecha (sin hora/zona inferida). Contraste 29/12 04:59 UTC:
+  TSMC HTTP 200 y parser real, ASML HTTP 403 (IR oficial visible por
+  búsqueda; evidencia manual separada, no acceso directo).
+  Opción `--asml-evidence <JSON local>` con campos source (URL IR exacta
+  de código), period="Q4 2026", event_type="quarterly_and_full_year_results_date",
+  date_announced ISO, captured_utc ISO UTC de consulta oficial, máximo
+  48h; no embebe fecha capturada ni autentifica transcripción.
+  Sin evidencia o tras caducar: parcial, no bloquea TSMC. Cuatro tests
+  focales y CLI real 2/2 (1 directo, 1 manual). Agenda programada,
+  no resultados confirmados ni dato live de ASML; no integra agenda
+  macro/informe ni modifica cron/producción.
+
+- **FIFO, extractos netos:** entrada alternativa de cargo/abono documental
+  firmado sin desglose bruto/comisión; distingue procedencia de cada lote y
+  venta, rechaza signos ambiguos e importes no conciliables. Sin imputar
+  comisión cero ni cambiar las entradas desglosadas existentes.
+
 - **Observaciones repetidas · #60.** El registro voluntario local del
   radar, probado el 28/12 en un directorio temporal, dio 19 observaciones
   iniciales y 19 repetidas al repetir el cierre del 24/12. Cero cambios y
