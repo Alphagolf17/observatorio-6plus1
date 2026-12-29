@@ -1,5 +1,35 @@
 # Observatorio 6+1 · Hoja de ruta técnica
 
+**Seguimiento del 29/12/2026 · [#60](https://github.com/Alphagolf17/observatorio-6plus1/issues/60).**
+El último control a las 08:29 UTC seguía pendiente de dos publicaciones
+programadas válidas. Comprobar la primera por separado con
+`python seleccionar_zip.py primera.json --zip primera.zip --programada`.
+Usar el objeto oficial de ejecución en `run` y la lista oficial de artefactos
+en `artifacts`. Para la pareja se mantiene `--anterior`, descrito abajo.
+Se cotejan las seis señales, las referencias, el semáforo y los tiempos.
+`minutes_to_upload` mide desde el cierre hasta la creación del artefacto.
+`minutes_after_close` usa el fin de la ejecución como cota.
+
+- La síntesis se revisa aparte. `has_report` indica presencia del fichero.
+  `report_header_ok` exige fecha, semáforo, recuentos y encabezados básicos
+  coincidentes. `report.status` detalla la incidencia. Los títulos de los
+  suplementos no acreditan el contenido ni la disponibilidad de sus fuentes.
+  Un informe ausente o contradictorio no debe utilizarse aunque el núcleo
+  haya pasado sus comprobaciones.
+- Se cotejó de nuevo el [ZIP recuperado del día 24](https://github.com/Alphagolf17/observatorio-6plus1/actions/runs/52010741342)
+  con su huella oficial, 13 series, 20 activos y 6 señales. El informe de
+  esa sesión tiene cabecera coherente. La recuperación no suma una entrega
+  programada. En prueba local del 29/12 a las 08:26 UTC, el módulo multiactivo
+  obtuvo 20/20 para el cierre del 28/12 sin reintentos, con GLD y BTC en su
+  fecha. La prueba aislada no acredita recopilación completa ni publicación.
+- [Registro por empresa](https://github.com/Alphagolf17/observatorio-6plus1/pull/78)
+  comprobado con el cierre del día 28. Se conservaron 19 filas al repetir
+  las diez empresas del piloto. [Ensayo histórico](https://github.com/Alphagolf17/observatorio-6plus1/pull/84)
+  con 2.033 cortes, una preparación descartada y cero casos para medir resultados.
+  Tras [corregir los empates nominales](https://github.com/Alphagolf17/observatorio-6plus1/pull/85),
+  dos capturas de la muestra dieron los mismos 2.033 estados y pautas.
+  Se mantiene separado del semáforo y de la entrega automática.
+
 **Prioridades del 28/12/2026 · [#60](https://github.com/Alphagolf17/observatorio-6plus1/issues/60).**
 La [recuperación del 24/12](https://github.com/Alphagolf17/observatorio-6plus1/actions/runs/52010741342)
 fue un disparo por reparación el 26/12. En UTC, radar a las 21:24:23, señal

@@ -7,7 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from zipfile import ZipFile
 
-from seleccionar_zip import NAME, REPO, WORKFLOW, eligible, verified
+from seleccionar_zip import (NAME, REPO, REPORT, SYMBOLS, WORKFLOW, check_signal, eligible,
+                             report_evidence, verified)
 from test_validar_zip import sample
 from validar_zip import InvalidBundle
 
@@ -79,6 +80,68 @@ class SelectorTests(unittest.TestCase):
                 verified(run, artifacts, datetime.fromisoformat("2026-12-04T22:00:00Z"), path)
 
 
+def add_signal(files, day):
+    radar = files["output/radar_6plus1.json"]
+    signal = files[f"registro_senales/senal_{day}.json"]
+    summary = files["output/registro_senales_resumen.json"]
+    radar["signals"] = [dict(signal=f"prueba_{i}", risk=i == 0) for i in range(6)]
+    radar["risk_assessment"] = dict(traffic_light="verde", expected_signals=6, available_signals=6,
+                                    active_signals=1, risk_score_0_100=17)
+    signal.update(evaluation_version=2, schema_version=2, signals=copy.deepcopy(radar["signals"]),
+                  risk_assessment=radar["risk_assessment"].copy(),
+                  market_data={s: radar["market_data"][s].copy() for s in SYMBOLS})
+    summary.update(traffic_light="verde", risk_score=17)
+    return radar, signal, summary
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_inconsistent_signal_or_market_data(self):
+        for field in ("duplicate", "mismatch", "coverage", "missing", "score", "market", "version"):
+            with self.subTest(field=field):
+                radar, signal, summary = add_signal(sample(), "2026-12-03")
+                if field == "duplicate":
+                    for obj in (radar, signal):
+                        obj["signals"][2] = obj["signals"][1]
+                elif field == "mismatch":
+                    signal["signals"][5]["risk"] = True
+                elif field == "coverage":
+                    signal["risk_assessment"]["available_signals"] = 5
+                elif field == "missing":
+                    signal.pop("signals")
+                elif field == "score":
+                    summary["risk_score"] = 0
+                elif field == "market":
+                    signal["market_data"]["SPY"]["date"] = "2026-12-02"
+                else:
+                    signal["evaluation_version"] = 1
+                with self.assertRaises(InvalidBundle):
+                    check_signal(radar, signal, summary)
+
+    def test_optional_report_is_independent_of_core_validation(self):
+        day = "2026-12-03"
+        signals = check_signal(*add_signal(sample(), day))
+        heading = f"# Observatorio 6+1 · Cierre de Nueva York del {day}"
+        summary = "Semáforo **verde** · 1/6 señales adversas · 20/20 referencias."
+        good = "\n".join([heading, "", summary, "## Fortaleza frente a SPY",
+                         "## Riesgo y liquidez observados", "## Seguimiento de señales",
+                         "## Opciones del S&P 500 · contexto del cierre"])
+        for data, status in ((None, "missing"), (b"\xff", "unreadable"), (" \n", "empty"),
+                             (good.replace(day, "2026-12-02"), "wrong_header"),
+                             (good.replace("verde", "rojo"), "inconsistent_summary"),
+                             (good + "\n" + summary, "inconsistent_summary"),
+                             (heading + "\n" + summary, "missing_core_headings"), (good, "header_matches")):
+            with self.subTest(status=status), tempfile.TemporaryFile() as f:
+                with ZipFile(f, "w") as z:
+                    if data is not None:
+                        z.writestr(REPORT, data)
+                with ZipFile(f) as z:
+                    result = report_evidence(z, day, signals, 20)
+                self.assertEqual(result["status"], status)
+                if status == "header_matches":
+                    self.assertTrue(result["supplement_headings"]["opciones"])
+                    self.assertFalse(result["supplement_headings"]["preapertura"])
+
+
 class ConsecutiveTests(unittest.TestCase):
     def test_scheduled_requires_first_attempt_and_new_signal(self):
         from seleccionar_zip import scheduled
@@ -87,6 +150,7 @@ class ConsecutiveTests(unittest.TestCase):
         record = {"run": run, "artifacts": artifacts}
         files = sample()
         day = files["output/radar_multiactivo.json"]["reference_close_date"]
+        add_signal(files, day)
         stamp = "2026-12-04T11:40:00Z"
         files["output/registro_senales_resumen.json"].update(evaluation_version=2, new_snapshot_created=True,
                                                            results_file="resultados_v2.json", matured_outcomes=0)
@@ -109,7 +173,17 @@ class ConsecutiveTests(unittest.TestCase):
             with self.assertRaises(InvalidBundle):
                 check()
         run.update(event="schedule", run_attempt=1)
-        self.assertEqual(check()["session"], day)
+        checked = check()
+        self.assertEqual(checked["session"], day)
+        self.assertEqual(checked["signals"]["count"], 6)
+        self.assertEqual(checked["report"]["status"], "missing")
+        self.assertEqual(checked["status"], "scheduled_verified")
+        self.assertLessEqual(checked["minutes_to_upload"], checked["minutes_after_close"])
+        files[REPORT] = "   "
+        empty = check()
+        self.assertTrue(empty["has_report"])
+        self.assertFalse(empty["report_header_ok"])
+        self.assertEqual(empty["report"]["status"], "empty")
         files["output/registro_senales_resumen.json"]["new_snapshot_created"] = False
         with self.assertRaises(InvalidBundle):
             check()
