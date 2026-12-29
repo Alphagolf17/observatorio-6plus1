@@ -1,0 +1,51 @@
+name: Prueba manual de entrega del Observatorio
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: ID numérico de la ejecución que publicó el ZIP (no su número corto)
+        required: true
+        type: string
+        default: '52010741342'
+      enviar_prueba:
+        description: Enviar una prueba real a mi chat privado ya configurado
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: observatorio-telegram-prueba
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    if: github.repository == 'Alphagolf17/observatorio-6plus1' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: observatorio-telegram
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Obtener el ZIP original de una ejecución concreta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_RUN: ${{ inputs.run_id }}
+        run: python prueba_telegram.py descargar "$RUNNER_TEMP/entrega" --run-id "$SOURCE_RUN"
+      - name: Simular la entrega sin usar credenciales de Telegram
+        if: ${{ !inputs.enviar_prueba }}
+        run: python prueba_telegram.py simular "$RUNNER_TEMP/entrega"
+      - name: Prueba real solicitada manualmente
+        if: ${{ inputs.enviar_prueba }}
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_VINCULO: ${{ secrets.TELEGRAM_VINCULO }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python prueba_telegram.py enviar "$RUNNER_TEMP/entrega"
