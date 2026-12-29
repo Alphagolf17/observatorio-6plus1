@@ -482,3 +482,11 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   fecha de corte del libro. Desglosa comparables y subtotal, total solo con
   cobertura íntegra. Igual cantidad no certifica vigencia del coste, no
   rentabilidad/fiscalidad ni inferencia de operaciones posteriores.
+
+- **H-REG-SMA-001 (30/12/2026):** ensayo SPY 2017–19, 2016 calentamiento,
+  transición bajista SMA50/200, objetivo adverso −5% antes de +5% H20.
+  Reutiliza calendario, etiquetas y matriz (dirección explícita).
+  734 fechas válidas, una alerta 12/12/2018 (1 TP, 0 FP, 643 TN, 90 FN),
+  prevalencia 12,3978%; criterio descriptivo favorable pero n=1 y
+  90/91 omitidas, no promueve. Tres nuevos tests, 11 focales con
+  regresión; CLI real, reserva intacta. Sin producción ni predicción.

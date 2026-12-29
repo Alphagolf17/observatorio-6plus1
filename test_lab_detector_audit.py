@@ -42,3 +42,15 @@ class DetectorTest(TestCase):
             audit_detector("SPY", [d], {d: True}, {d: self.labels[d] | {"horizon_closes": 2}}, **self.params)
         with self.assertRaises(ValueError):
             audit_detector("SPY", [date(2020, 1, 1)], {}, {}, **self.params)
+
+    def test_adverse_objective_not_complement_of_recovery(self):
+        days = self.cohort[:3]
+        labels = {d: trajectory_label(d,self.days,{n:(100,close)},**self.params)
+                  for d,n,close in zip(days,self.days[1:], [94,106,100])}
+        signals = {d:True for d in days}
+        out = audit_detector("SPY",days,signals,labels,**self.params,
+                             objective="adverse_before_recovery_at_closes")
+        self.assertEqual(out["matrix"]["true_positive"],1)
+        self.assertEqual(out["matrix"]["false_positive"],2)
+        self.assertEqual(out["prevalence_pct"],33.3333)
+        self.assertEqual(out["objective"],"adverse_before_recovery_at_closes")
