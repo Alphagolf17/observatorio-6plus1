@@ -2,7 +2,7 @@
 from collections import deque
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal, localcontext
+from decimal import Decimal
 from fractions import Fraction
 
 
@@ -36,9 +36,18 @@ def _eur(c):
 
 def _cantidad(q):
     # Toda cantidad es suma/resta de decimales finitos: su expansión termina.
-    with localcontext() as ctx:
-        ctx.prec = max(28, len(str(abs(q.numerator))) + 2 * len(str(q.denominator)) + 5)
-        return Decimal(q.numerator) / Decimal(q.denominator)
+    d, doses, cincos = q.denominator, 0, 0
+    while d % 2 == 0:
+        d //= 2
+        doses += 1
+    while d % 5 == 0:
+        d //= 5
+        cincos += 1
+    if d != 1:
+        raise ArithmeticError("Cantidad sin expansión decimal finita")
+    escala = max(doses, cincos)
+    n = q.numerator * 2**(escala-doses) * 5**(escala-cincos)
+    return Decimal(f'{n}e-{escala}')
 
 
 def reconstruir_fifo(instrumento, operaciones, *, saldo_apertura_cero: bool,

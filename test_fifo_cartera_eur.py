@@ -55,6 +55,12 @@ class TestFIFO(unittest.TestCase):
                     [a,replace(b,comision_eur=D(".001"))]]:
             with self.assertRaises(ValueError): self.calcular(ops)
 
+    def test_cantidad_exacta_fuera_precision_decimal_contexto(self):
+        q = "0."+str(5**100).zfill(100)
+        r = self.calcular([op(1,"compra",q,"10")])
+        self.assertEqual(r["cantidad_restante"], D(q))
+        self.assertEqual(r["lotes_restantes"][0]["cantidad"], D(q))
+
     def test_sin_ventas(self):
         r = self.calcular([op(1,"compra",".01","10")])
         self.assertEqual(r["realizado_eur"],D(0))
