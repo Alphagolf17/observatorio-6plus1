@@ -43,6 +43,26 @@ def pair(multi, section, ticker):
     return valid
 
 
+def sector_lines(data, reference, group):
+    # Reutiliza el contrato de pares del archivo, no altera el diagnóstico.
+    from amplitud_etf import INDUSTRY_INSTRUMENTS, SECTOR_INSTRUMENTS
+    instruments = SECTOR_INSTRUMENTS if group == "sectors" else INDUSTRY_INSTRUMENTS
+    title = "Sectores complementarios" if group == "sectors" else "Industrias complementarias"
+    multi = {"reference_close_date": reference, "optional": data}
+    values = {symbol: pair(multi, "optional", symbol) for symbol in instruments}
+    coverage = sum(str(n) in points for points in values.values() for n in WINDOWS)
+    lines = ["", "## "+title+" · consulta aparte del archivo", "",
+             f"Cierre de referencia {reference} · {coverage}/{len(instruments)*len(WINDOWS)} ventanas "
+             f"comparables · consulta solicitada {data.get('requested_at_utc', 'sin fecha')}.",
+             "", "| ETF | 5 sesiones (pp) | 20 sesiones (pp) | 60 sesiones (pp) |",
+             "|---|---:|---:|---:|"]
+    for s, points in values.items():
+        lines.append("| " + " | ".join([s, *(fmt(points.get(str(n))) for n in WINDOWS)]) + " |")
+    lines += ["", "USD ajustado Yahoo / SPY; no flujos de capital ni señal. "
+              "Las consultas son posteriores a la fotografía; no acredita PIT ni redistribución."]
+    return lines
+
+
 def active(signal):
     return {r["signal"]: r["detail"] for r in signal["signals"] if r["risk"]}
 
@@ -169,11 +189,13 @@ def main():
     parser.add_argument("--empresas", action="store_true", help="añadir piloto IA por empresa al consultar el archivo")
     parser.add_argument("--cuentas", action="store_true", help="contrastar el piloto local con la SEC")
     parser.add_argument("--internacional", action="store_true", help="añadir Seúl y París a la lectura del archivo")
+    parser.add_argument("--sectores", nargs="?", const="sectors", choices=("sectors", "industries"),
+                        help="añadir un lote de sectores o industrias al consultar el archivo")
     args = parser.parse_args()
     if args.cuentas and not args.empresas:
         parser.error("--cuentas requiere --empresas")
-    if (args.empresas or args.internacional) and not (args.archivo and args.consultas):
-        parser.error("Los paneles por empresa requieren --archivo --consultas")
+    if (args.empresas or args.internacional or args.sectores) and not (args.archivo and args.consultas):
+        parser.error("Los paneles opcionales requieren --archivo --consultas")
     if args.incidencia:
         print("\n\n".join(line for line in incident() if line))
         return
@@ -191,7 +213,7 @@ def main():
     lines = report(multi, signal, previous, evaluation)
     if args.consultas:
         with ThreadPoolExecutor(max_workers=4) as pool:
-            if args.empresas or args.internacional:
+            if args.empresas or args.internacional or args.sectores:
                 from datetime import datetime, timezone
             if args.empresas:
                 from radar_empresas import run, markdown
@@ -201,6 +223,11 @@ def main():
                 import radar_internacional
                 other = pool.submit(radar_internacional.run, datetime.now(timezone.utc),
                                     date.fromisoformat(multi["reference_close_date"]))
+            if args.sectores:
+                from sectores_complementarios import run as sector_run
+                from radar_multiactivo import download_close
+                sector = pool.submit(sector_run, date.fromisoformat(multi["reference_close_date"]),
+                                     datetime.now(timezone.utc), download_close, group=args.sectores)
             intraday = pool.submit(preapertura.context)
             derivatives = pool.submit(opciones.context, multi["reference_close_date"])
             activity = pool.submit(actividad_oficial.context)
@@ -225,6 +252,11 @@ def main():
                     lines.extend(["", *radar_internacional.markdown(other.result())])
                 except Exception:
                     lines.extend(["", "Seúl y París sin verificar."])
+            if args.sectores:
+                try:
+                    lines.extend(sector_lines(sector.result(), multi["reference_close_date"], args.sectores))
+                except Exception:
+                    lines.extend(["", "Sectores/industrias complementarios sin verificar."])
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:
