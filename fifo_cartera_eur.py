@@ -20,6 +20,20 @@ class Operacion:
     conciliada: bool
 
 
+@dataclass(frozen=True)
+class OperacionNeta:
+    """Alternativa para extractos con cargo/abono total, sin desglose de comisión."""
+    referencia: str
+    instrumento: str
+    fecha: date
+    secuencia: int
+    lado: str
+    cantidad: Decimal
+    flujo_eur: Decimal  # Cargo negativo de compra, abono positivo de venta.
+    moneda: str
+    conciliada: bool
+
+
 def _centimos(x):
     if not isinstance(x, Decimal) or not x.is_finite() or x < 0:
         raise ValueError("Importe EUR no conciliable")
@@ -58,7 +72,8 @@ def reconstruir_fifo(instrumento, operaciones, *, saldo_apertura_cero: bool,
     no incluye dividendos, intereses, traspasos, splits o acciones similares.
     Un lote parcial asigna coste proporcional al saldo del lote, redondeado
     a céntimos (mitad al par); el resto se conserva para el siguiente tramo.
-    Se usa el bruto y la comisión documentales, sin recalcular el precio.
+    Se usa el bruto y la comisión documentales, o el cargo/abono neto
+    documental por OperacionNeta; no se inventa el desglose ni el precio.
     """
     if (saldo_apertura_cero is not True or libro_completo is not True
             or sin_eventos_no_modelados is not True):
@@ -69,8 +84,9 @@ def reconstruir_fifo(instrumento, operaciones, *, saldo_apertura_cero: bool,
     ids = set()
     anterior = None
     coste_compras = neto_ventas = coste_vendido = 0
+    fuentes = dict(bruto_comision_documental=0, flujo_neto_documental=0)
     for op in operaciones:
-        if (not isinstance(op, Operacion) or op.instrumento != instrumento
+        if (type(op) not in (Operacion, OperacionNeta) or op.instrumento != instrumento
                 or op.moneda != "EUR" or op.conciliada is not True
                 or not isinstance(op.referencia, str) or not op.referencia.strip()
                 or op.referencia in ids or type(op.fecha) is not date
@@ -84,18 +100,30 @@ def reconstruir_fifo(instrumento, operaciones, *, saldo_apertura_cero: bool,
             raise ValueError("Orden documental no ascendente o ambiguo")
         ids.add(op.referencia)
         anterior = clave
-        bruto, fee = _centimos(op.bruto_eur), _centimos(op.comision_eur)
-        if bruto <= 0:
-            raise ValueError("Contravalor bruto positivo requerido")
+        if type(op) is OperacionNeta:
+            f = op.flujo_eur
+            if (not isinstance(f, Decimal) or not f.is_finite()
+                    or op.lado == "compra" and f >= 0
+                    or op.lado == "venta" and f <= 0):
+                raise ValueError("Cargo/abono neto incoherente con el lado")
+            importe = _centimos(f.copy_abs())
+            fuente = "flujo_neto_documental"
+        else:
+            bruto, fee = _centimos(op.bruto_eur), _centimos(op.comision_eur)
+            if bruto <= 0:
+                raise ValueError("Contravalor bruto positivo requerido")
+            importe = bruto + fee if op.lado == "compra" else bruto - fee
+            fuente = "bruto_comision_documental"
+        fuentes[fuente] += 1
         q = Fraction(op.cantidad)
         if op.lado == "compra":
-            coste = bruto + fee
-            coste_compras += coste
-            lotes.append(dict(referencia=op.referencia, cantidad=q, coste=coste))
+            coste_compras += importe
+            lotes.append(dict(referencia=op.referencia, cantidad=q, coste=importe,
+                              fuente_importe=fuente))
             continue
         if q > sum((l["cantidad"] for l in lotes), Fraction(0)):
             raise ValueError("Venta supera unidades disponibles; faltan lotes o eventos")
-        neto = bruto - fee
+        neto = importe
         tramos, restante, coste = [], q, 0
         while restante > 0:
             lote = lotes[0]
@@ -103,7 +131,7 @@ def reconstruir_fifo(instrumento, operaciones, *, saldo_apertura_cero: bool,
             asignado = (lote["coste"] if cantidad == lote["cantidad"] else
                         round(Fraction(lote["coste"]) * cantidad / lote["cantidad"]))
             tramos.append(dict(compra=lote["referencia"], cantidad=_cantidad(cantidad),
-                               coste_eur=_eur(asignado)))
+                               coste_eur=_eur(asignado), fuente_importe=lote["fuente_importe"]))
             lote["cantidad"] -= cantidad
             lote["coste"] -= asignado
             restante -= cantidad
@@ -114,19 +142,19 @@ def reconstruir_fifo(instrumento, operaciones, *, saldo_apertura_cero: bool,
         coste_vendido += coste
         ventas.append(dict(referencia=op.referencia, cantidad=_cantidad(q), neto_eur=_eur(neto),
                            coste_eur=_eur(coste), realizado_eur=_eur(neto - coste),
-                           tramos_fifo=tramos))
+                           tramos_fifo=tramos, fuente_importe=fuente))
     coste_restante = sum(l["coste"] for l in lotes)
     if coste_restante + coste_vendido != coste_compras:
         raise ArithmeticError("Costes FIFO no conciliados")
     return {
-        "instrumento": instrumento, "ventas": ventas,
+        "instrumento": instrumento, "ventas": ventas, "fuentes_importe": fuentes,
         "coste_compras_eur": _eur(coste_compras), "neto_ventas_eur": _eur(neto_ventas),
         "coste_vendido_eur": _eur(coste_vendido),
         "realizado_eur": _eur(neto_ventas - coste_vendido),
         "cantidad_restante": _cantidad(sum((l["cantidad"] for l in lotes), Fraction(0))),
         "coste_restante_eur": _eur(coste_restante),
         "lotes_restantes": [dict(compra=l["referencia"], cantidad=_cantidad(l["cantidad"]),
-                                 coste_eur=_eur(l["coste"])) for l in lotes],
+                                 coste_eur=_eur(l["coste"]), fuente_importe=l["fuente_importe"]) for l in lotes],
         "alcance": "FIFO descriptivo de compraventas conciliadas; no fiscalidad, "
                    "rentabilidad, valoración actual, dividendos ni saldo de caja.",
     }
