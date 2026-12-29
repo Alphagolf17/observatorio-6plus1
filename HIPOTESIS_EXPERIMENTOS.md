@@ -326,3 +326,31 @@ prospectiva con horas de observación y primera apertura posterior.
    independencia. No hacer inferencia con una sola fecha. No seleccionar
    parámetros ni promover reglas con esta muestra. La comparación válida
    fuera de muestra exige capturas contemporáneas y costes verificados.
+
+### Resultado de ROTACION-IA-LAB-001 · 29/12/2026
+
+**Ningún caso cumplió las condiciones de apertura.** La consulta de las
+08:20 UTC cubrió las 19 empresas y sus referencias. De 2.033 observaciones
+(19 × 107 cierres), solo ORCL llegó a preparación el 09/09 tras la ruptura
+del 08/09. La apertura ajustada del 10/09 quedó un 0,83 % por debajo del
+nivel que debía superar. Se descartó sin esperar una apertura mejor.
+No hubo repeticiones, solapamientos ni ventanas incompletas. Sin casos
+no se pueden estimar ventaja, pérdidas, caídas ni falsos positivos con
+ninguno de los dos costes. Se conservan las reglas y la reserva de 2027.
+
+- Reproducir con `python ensayo_rotacion_ia.py` o añadir `--json` para
+  revisar cada descarte, las ventanas admitidas, la cobertura por serie
+  y las huellas SHA-256 de los datos utilizados. Sin escritura de históricos.
+- 25 consultas a [Yahoo Finance](https://finance.yahoo.com/quote/ORCL/history/),
+  una por serie. 247 sesiones exigidas por instrumento. Se excluye la
+  empresa si falta su histórico, el de su sector o SPY. Los 121 días de
+  la pauta terminan en la fecha evaluada. Los precios ajustados se usan
+  como aproximación histórica, sin simular ejecuciones nominales.
+- Deducción proporcional por lado de 10 o 25 pb. El cálculo principal
+  mantiene diez sesiones aunque la prueba secundaria alcance antes una
+  barrera. Las salidas por plazo no cuentan como invalidaciones.
+- Se repitió el resultado con una captura del 28/12 y otras dos del 29/12.
+  Coincidieron la preparación y el descarte. Variaron algunos estados sin
+  preparación por pequeñas diferencias en los ajustes de precios empatados.
+  El ensayo conserva la pauta original de [#73](https://github.com/Alphagolf17/observatorio-6plus1/pull/73).
+  Un cambio de datos no prueba que hubiese una alerta contemporánea.
