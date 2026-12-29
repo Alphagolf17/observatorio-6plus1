@@ -171,3 +171,11 @@ real, la primera apertura regular posterior, el estado, la observación
 previa y los campos técnicos para auditoría. `changed = 1` identifica un
 cambio de estado respecto a la lectura válida anterior. No se envían
 avisos ni se modifica el histórico del semáforo.
+
+## Comprobación histórica de la rotación por empresa
+
+Ejecutar `python ensayo_rotacion_ia.py` para el ensayo de 19 empresas de
+2026 o añadir `--json` para inspeccionar las exclusiones y la sensibilidad
+a los costes. La descarga es manual. Consultar el [diseño y los resultados](HIPOTESIS_EXPERIMENTOS.md#rotacion-ia-lab-001--diseño-de-comprobación)
+antes de interpretar la muestra. Sin casos admisibles, el rendimiento
+queda sin estimar. El ensayo no emite alertas ni afecta al ZIP diario.
