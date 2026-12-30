@@ -1,5 +1,13 @@
 {
-  "version": 1,
   "desde": "2026-12-29",
-  "sesiones": {}
+  "sesiones": {
+    "2026-12-29": {
+      "completo": {
+        "estado": "reservado",
+        "run": 52719749606,
+        "utc": "2026-12-30T09:22:40.103313+00:00"
+      }
+    }
+  },
+  "version": 1
 }
