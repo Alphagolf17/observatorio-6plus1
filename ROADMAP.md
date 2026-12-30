@@ -490,3 +490,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   prevalencia 12,3978%; criterio descriptivo favorable pero n=1 y
   90/91 omitidas, no promueve. Tres nuevos tests, 11 focales con
   regresión; CLI real, reserva intacta. Sin producción ni predicción.
+
+- **Informe, cuentas extranjeras (opcional):** `python informe_diario.py
+  --archivo --consultas --cuentas-extranjeras a.json b.json` reutiliza PR79
+  con fecha del ZIP como referencia y fuentes SEC visibles. Transcripción
+  manual local por emisor, degradación independiente, sin FX/valoraciones
+  ni consultas nuevas para ese panel. Sin cambios del workflow diario.

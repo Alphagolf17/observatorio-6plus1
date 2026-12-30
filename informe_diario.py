@@ -63,6 +63,48 @@ def sector_lines(data, reference, group):
     return lines
 
 
+def foreign_accounts_lines(paths, reference):
+    """Cuentas extranjeras transcritas localmente, sin consultar red ni autenticar cifras."""
+    from finanzas_ia_extranjeras import ISSUERS, analyze
+    results, seen, errors = {}, set(), 0
+    for path in paths:
+        try:
+            data = read(path)
+            symbol = data["symbol"]
+            if symbol not in ISSUERS:
+                raise ValueError("Emisor no previsto")
+            if symbol in seen:
+                results.pop(symbol, None)
+                raise ValueError("Entrada duplicada")
+            seen.add(symbol)
+            results[symbol] = analyze(data, date.fromisoformat(reference))
+        except (ValueError, KeyError, TypeError, ArithmeticError, OSError, AttributeError):
+            errors += 1
+    lines = ["", "## Cuentas extranjeras · transcripción manual local", "",
+             f"Referencia del archivo {reference} · {len(results)}/{len(ISSUERS)} emisores compatibles.",
+             "", "| Emisor | Fin 9M | Base | Moneda (millones) | CFO LTM | PPE bruta LTM | FCF proxy LTM |",
+             "|---|---|---|---|---:|---:|---:|"]
+    for symbol in sorted(ISSUERS):
+        r = results.get(symbol)
+        if r is None:
+            lines.append(f"| {symbol} | — | — | — | — | — | — |")
+            continue
+        lines.append("| " + " | ".join([symbol, r["period_end"], r["accounting"],
+                     r["currency"], r["cfo"], r["capex_gross_ppe"], r["fcf_proxy"]]) + " |")
+    for symbol, r in sorted(results.items()):
+        sources = list(dict.fromkeys((x["source"], x["form"], x["filed"]) for x in r["inputs"]))
+        lines.append(f"- {symbol}: " + "; ".join(f"[{form} presentado {day}]({source})"
+                                                for source, form, day in sources))
+    if errors:
+        lines.append(f"- {errors} entrada(s) local(es) no verificables o duplicadas; sin datos imputados.")
+    lines.append("Datos transcritos manualmente, no autenticados por la URL ni una consulta viva. "
+                 "Disponibilidad conservadora: fecha SEC anterior al cierre de referencia. "
+                 "FCF proxy = CFO menos pagos brutos de PPE; excluye intangibles, disposiciones, "
+                 "subvenciones y leases. No equivale al FCF del emisor. "
+                 "No comparar monedas, sin FX, múltiplos, FCF por acción o señal.")
+    return lines
+
+
 def active(signal):
     return {r["signal"]: r["detail"] for r in signal["signals"] if r["risk"]}
 
@@ -188,14 +230,18 @@ def main():
     parser.add_argument("--consultas", action="store_true", help="añadir contexto oficial, mercado, opciones y ciberseguridad al consultar")
     parser.add_argument("--empresas", action="store_true", help="añadir piloto IA por empresa al consultar el archivo")
     parser.add_argument("--cuentas", action="store_true", help="contrastar el piloto local con la SEC")
+    parser.add_argument("--cuentas-extranjeras", nargs="+", type=Path, metavar="JSON",
+                        help="añadir transcripciones SEC locales de ASML/TSM al archivo (hasta dos)")
     parser.add_argument("--internacional", action="store_true", help="añadir Seúl y París a la lectura del archivo")
     parser.add_argument("--sectores", nargs="?", const="sectors", choices=("sectors", "industries"),
                         help="añadir un lote de sectores o industrias al consultar el archivo")
     args = parser.parse_args()
     if args.cuentas and not args.empresas:
         parser.error("--cuentas requiere --empresas")
-    if (args.empresas or args.internacional or args.sectores) and not (args.archivo and args.consultas):
+    if (args.empresas or args.internacional or args.sectores or args.cuentas_extranjeras) and not (args.archivo and args.consultas):
         parser.error("Los paneles opcionales requieren --archivo --consultas")
+    if args.cuentas_extranjeras and len(args.cuentas_extranjeras) > 2:
+        parser.error("--cuentas-extranjeras acepta hasta dos JSON locales")
     if args.incidencia:
         print("\n\n".join(line for line in incident() if line))
         return
@@ -257,6 +303,8 @@ def main():
                     lines.extend(sector_lines(sector.result(), multi["reference_close_date"], args.sectores))
                 except Exception:
                     lines.extend(["", "Sectores/industrias complementarios sin verificar."])
+        if args.cuentas_extranjeras:
+            lines.extend(foreign_accounts_lines(args.cuentas_extranjeras, multi["reference_close_date"]))
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
     text = "\n".join(lines) + "\n"
     if args.archivo:
