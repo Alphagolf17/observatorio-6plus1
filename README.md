@@ -9,9 +9,33 @@ El [workflow diario](.github/workflows/observatorio.yml) recopila cinco series d
 
 Abrir **Actions → Observatorio 6+1** para verificar conclusión, rama y artefacto. Para consumir el ZIP no basta con que el colector marque complete: verificar inventario, fecha del radar, cobertura y diagnóstico tal como define la hoja de ruta. No usar parciales como resultados nuevos. Los precios del radar son referencias de cierre y no necesariamente en EUR; las observaciones macro pueden tener retraso y revisiones. Reservar el laboratorio para pruebas reproducibles fuera de producción. No guardar claves, datos personales o series sin derecho de redistribución en el repositorio ni en artefactos innecesarios.
 
-## Informe diario
+## Entrega diaria con Telebro
 
-Abrir el resumen de la última ejecución correcta de [Observatorio 6+1](https://github.com/Alphagolf17/observatorio-6plus1/actions/workflows/observatorio.yml) en `main` o buscar `output/informe_diario.md` dentro del ZIP. La síntesis compara alertas con la foto anterior, muestra fuerza relativa a 5, 20 y 60 sesiones, fechas macro y cobertura de evaluaciones. El apartado oficial añade los cambios del saldo del Tesoro y de los balances del Eurosistema, Japón y China por separado. La agenda usa la hora de Madrid. Cada fuente puede quedar sin verificar sin bloquear el resto.
+[Observatorio 6+1](https://github.com/Alphagolf17/observatorio-6plus1/actions/workflows/observatorio.yml) busca el cierre de Nueva York de la víspera de martes a sábado a las 08:07 UTC. A las 10:37 UTC reintenta la captura si quedó incompleta. Si ya hay señal y fotografía archivadas, se omite la captura. El horario indica el disparo solicitado. GitHub puede retrasarlo u omitirlo.
+
+[Entrega diaria por Telebro](https://github.com/Alphagolf17/observatorio-6plus1/actions/workflows/entrega_diaria.yml) espera a que termine correctamente una ejecución programada o manual de producción. Comprueba el origen del ZIP, su identidad, su huella y su inventario. Si la publicación ya se había archivado, recupera el ZIP oficial de esa sesión. No ejecuta archivos descargados. Un fallo de Telegram no invalida el cierre.
+
+- **Completo**. La leyenda y `output/parte_diario.md` muestran señales, variaciones y cobertura. El ZIP oficial requiere las 13 series, las 20 referencias, los seis indicadores y la validación integral original. La síntesis local en `output/informe_diario.md` es opcional. Las consultas externas de contexto y los estudios históricos quedan disponibles bajo demanda.
+- **Parcial**. Un `parcial-AAAA-MM-DD.zip` lleva solo `parte_diario.md` con los datos disponibles y sus huecos. Una ausencia de BTC o CIBR no invalida las seis señales. Si falta un dato crítico se bloquea el color. No se actualizan históricos ni se acepta el parcial como ZIP oficial. Si se completa la sesión se envía una única actualización.
+- **Sin cierre verificable**. Una captura sin precios de la sesión, con fechas contradictorias o con errores de integridad no se entrega. Las sesiones no se antedatan. Tras un festivo del mercado estadounidense no se repite el informe anterior.
+
+### Configuración y recuperación
+
+Configurar `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` en los secretos de Actions o del entorno `observatorio-telegram`. El envío diario usa solo el chat privado configurado. Evitar la clave temporal de vinculación tras la prueba. Para recuperar un cierre aún vigente utilizar **Run workflow** en **Observatorio 6+1** sobre `main`. El flujo de prueba independiente no cuenta para las entregas y no debe usarse como reintento.
+
+El fichero `entregas.json` de la rama `estado-telebro` reserva cada envío antes de contactar con Telegram. Guarda el cierre, tipo, hora UTC, ejecución, estado y una referencia opaca del acuse. No registra el ID del chat ni el del mensaje en claro. No fusionar ni borrar esa rama. Una escritura concurrente incompatible detiene el segundo envío.
+
+- Un rechazo explícito deja el estado `rechazado`, apto para reintento.
+- Una petición sin respuesta fiable o una interrupción puede dejar `reservado`. Comprobar el chat y la ejecución antes de intervenir. Solo si se ha descartado la entrega se puede cambiar ese estado a `rechazado` y repetir desde Actions. Si llegó, no volver a enviar. Verificar la evidencia antes de registrar manualmente `confirmado` con la hora UTC real.
+- Tras `confirmado`, un fallo del control externo solo requiere repetir el aviso al control. Los diez últimos cierres elegibles se cuentan por calendario, incluidos los silencios, en el resumen de entrega. Una entrega a tiempo es una aceptación de Telegram anterior a la apertura siguiente de las 09:30 de Nueva York. Se muestran por separado los informes completos. El objetivo es 9 de 10 a tiempo y aviso ante los fallos. El acuse no demuestra lectura.
+
+### Aviso externo
+
+En [Healthchecks.io](https://healthchecks.io/docs/configuring_checks/) configurar un control de tipo Cron con `7 8 * * 2-6`, zona UTC, margen de cuatro horas y notificación por correo. Guardar la URL individual de ping HTTPS con UUID en el secreto `HEALTHCHECKS_URL`. Sin este secreto la entrega sigue activa pero el correo de vigilancia no está conectado. Confirmar el primer ping y comprobar la notificación de prueba en Healthchecks. No publicar la URL ni usar una clave de administración.
+
+El ping de entrega se emite después de guardar la confirmación de Telegram. Un festivo programado se identifica aparte como `festivo-sin-sesion` para evitar falsas alarmas y no suma una entrega. El control externo debe detectar ausencias incluso si Actions no llega a arrancar. La alerta prevista es a las 12:07 UTC.
+
+### Análisis bajo demanda
 
 Para leer el último cierre archivado sin red, ejecutar `python informe_diario.py --archivo`. Añadir `--consultas` para incluir el contexto oficial y las consultas complementarias del momento de lectura. No usar ese contexto posterior como evidencia de una señal antigua.
 
@@ -22,7 +46,7 @@ en JSON, usar `python finanzas_ia.py --group ampliado --json`. Véanse el
 [primer corte](PILOTO_IA_20261224.md) y el
 [método](HIPOTESIS_EXPERIMENTOS.md#cuentas-ia-001). No se vuelcan resultados al registro de alertas.
 
-El [panel de ciberseguridad y recuperación](CIBERSEGURIDAD.md) compara CIBR con QQQ y oro con bitcoin. El informe diario añade bancos, volatilidad de bonos, financiación, comunicaciones a la SEC, partes de servicio, revisiones de beneficios y doce empresas. Distingue la fecha del cierre de la hora de consulta y mantiene las seis señales originales.
+El [panel de ciberseguridad y recuperación](CIBERSEGURIDAD.md) compara CIBR con QQQ y oro con bitcoin. La consulta opcional añade bancos, volatilidad de bonos, financiación, comunicaciones a la SEC, partes de servicio, revisiones de beneficios y doce empresas. Distingue la fecha del cierre de la hora de consulta y mantiene las seis señales originales.
 
 Ante un fallo, el resumen de Actions indica la incidencia y el ZIP oficial se mantiene sin actualizar. Si la consulta anual a Yahoo llega atrasada, se vuelve a pedir la serie diaria ajustada con fechas explícitas (365 y 180 días de margen). Cada respuesta se verifica por separado, sin empalmar precios. Se mantienen los límites de dos reintentos por referencia y seis en total. Si falta un día del registro, recuperar sus precios no crea una alerta retroactiva.
 
@@ -38,7 +62,7 @@ de emergencia posterior puede ser relevante incluso con cero señales adversas.
 
 - Ejecutar `python preapertura.py` para consultar el pulso del mercado por separado,
   incluso un lunes. También aparece con `python informe_diario.py --archivo --consultas`
-  y en la síntesis diaria con consultas. Sin `--consultas` la lectura sigue siendo local.
+  en una lectura local con consultas. Sin `--consultas` la lectura sigue siendo local.
 - El panel compara cierres de barras de cinco minutos separadas por una hora.
   Exige 13 barras completas consecutivas y descarta la ventana si la última
   empezó hace más de 30 minutos. Las horas son de Madrid. Un hueco, un proveedor

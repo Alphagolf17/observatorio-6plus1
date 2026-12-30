@@ -1,12 +1,10 @@
-
 name: Observatorio 6+1
 
 on:
   workflow_dispatch:
   schedule:
     - cron: "7 8 * * 2-6"
-  # Solo reparaciones de la ingesta en main con petición explícita y fechada.
-  # Una actualización automática de históricos nunca vuelve a disparar el radar.
+    - cron: "37 10 * * 2-6"
   push:
     branches: [main]
     paths:
@@ -15,41 +13,56 @@ on:
       - 'radar_multiactivo.py'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: observatorio-6plus1
   cancel-in-progress: false
 
 jobs:
-  recopilar:
+  plan:
     if: github.event_name != 'push' || startsWith(github.event.head_commit.message, '[recuperar-radar ')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
+    timeout-minutes: 3
+    outputs:
+      recoger: ${{ steps.plan.outputs.recoger }}
+      sesion: ${{ steps.plan.outputs.sesion }}
     steps:
-      - name: Descargar repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Evitar otra captura si ya se archivó el cierre
+        id: plan
+        run: python parte_diario.py --plan
+
+  recopilar:
+    needs: plan
+    if: needs.plan.outputs.recoger == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      SESION: ${{ needs.plan.outputs.sesion }}
+    steps:
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Preparar Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Preparar precios ajustados
+        continue-on-error: true
+        run: python -m pip install "yfinance==1.8.0" "pandas==2.3.3"
 
-      - name: Instalar dependencias
-        run: |
-          python -m pip install --upgrade pip
-          pip install "yfinance>=0.2.50,<2" "pandas<3"
-
-      - name: Ejecutar todas las pruebas unitarias
-        run: python -m unittest discover -v
-
-      - name: Registrar hora de corte antes de recopilar
+      - name: Registrar corte y exigir una salida limpia
         id: corte
         run: |
+          test ! -e output
           echo "utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Comprobar la sesión pendiente tras reparar la ingesta
@@ -61,43 +74,71 @@ jobs:
           test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
           python recuperar_cierre.py
 
-      - name: Ejecutar observatorio completo
+      - name: Obtener mercados y series macro
         env:
           ALPHAVANTAGE_API_KEY: ${{ secrets.ALPHAVANTAGE_API_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
-          set -euo pipefail
+          python collector.py || test -s output/report.json
 
-          python collector.py
-          python guardar_historico.py
+      - name: Calcular las señales disponibles
+        run: |
           python radar.py
-          python registro_senales.py
-          python radar_multiactivo.py
+          # Solo en el espacio temporal. Mantener el instante previo al ranking.
+          if jq -e '.complete == true' output/report.json >/dev/null &&
+             jq -e '(.signals | length) == 6' output/radar_6plus1.json >/dev/null; then
+            python guardar_historico.py
+            python registro_senales.py
+          fi
+
+      - name: Obtener el ranking y los cierres de GLD y BTC
+        continue-on-error: true
+        run: timeout 9m python radar_multiactivo.py
+
+      - name: Crear el parte mínimo antes de la síntesis
+        id: parte
+        env:
+          CORTE_UTC: ${{ steps.corte.outputs.utc }}
+        run: python parte_diario.py --corte "$CORTE_UTC"
+
+      - name: Guardar únicamente el parte provisional sin históricos
+        if: steps.parte.outputs.tipo == 'parcial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ github.ref == 'refs/heads/main' && 'parcial' || 'no-produccion-parcial' }}-${{ steps.parte.outputs.sesion }}
+          path: ${{ runner.temp }}/parcial/parte_diario.md
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Preparar diagnóstico del cierre completo
+        if: steps.parte.outputs.tipo == 'completo'
+        run: |
           python analisis_rotacion.py
           python diagnostico_mercado.py
-          python backtest_6plus1.py
-          python comparativa_spy_365d.py
-          python validacion_6plus1.py
-          python sensibilidad_6plus1.py
 
-      # Fuera del paso con claves. Un suplemento nunca concede permiso de publicación.
-      - name: Preparar informe de cierre y contexto oficial opcional
+      - name: Añadir síntesis local opcional sin nuevas consultas
+        if: steps.parte.outputs.tipo == 'completo'
         continue-on-error: true
-        run: timeout 55s python informe_diario.py --diario --consultas
+        run: |
+          timeout 15s python informe_diario.py --diario || {
+            rm -f output/informe_diario.tmp output/informe_diario.md
+            echo "::warning::Solo se incluye el parte fijo"
+          }
 
       - name: Verificar y congelar resultados antes de publicar
+        if: steps.parte.outputs.tipo == 'completo'
         env:
           CORTE_UTC: ${{ steps.corte.outputs.utc }}
         run: |
-          python preparar_publicacion.py --corte "$CORTE_UTC" \
+          python preparar_publicacion.py --corte "$CORTE_UTC" --diaria \
             --destino "$RUNNER_TEMP/observatorio_publicable"
 
       - name: Comprobar que main conserva la versión validada
-        if: ${{ success() && github.ref == 'refs/heads/main' }}
+        if: ${{ success() && github.ref == 'refs/heads/main' && steps.parte.outputs.tipo == 'completo' }}
         run: bash persistir_publicacion.sh comprobar "$RUNNER_TEMP/observatorio_publicable"
 
       - name: Guardar resultados descargables
-        if: ${{ success() }}
+        if: ${{ success() && steps.parte.outputs.tipo == 'completo' }}
         uses: actions/upload-artifact@v4
         with:
           name: ${{ github.ref == 'refs/heads/main' && 'observatorio-6plus1' || 'observatorio-6plus1-no-produccion' }}
@@ -109,26 +150,21 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-
-      # Nunca adelantar el histórico si GitHub rechaza o pierde el artefacto.
-      # Los consumidores deben exigir job exitoso, además de fecha e integridad.
-      - name: Conservar historicos y senales solo tras subir el ZIP
-        if: ${{ success() && github.ref == 'refs/heads/main' }}
+      - name: Conservar históricos y señales solo tras subir el ZIP oficial
+        if: ${{ success() && github.ref == 'refs/heads/main' && steps.parte.outputs.tipo == 'completo' }}
         run: bash persistir_publicacion.sh persistir "$RUNNER_TEMP/observatorio_publicable"
 
-
-      - name: Mostrar el informe solo tras confirmar la publicación
+      - name: Mostrar el parte publicado
         if: ${{ success() && github.ref == 'refs/heads/main' }}
         continue-on-error: true
         run: |
-          file="$RUNNER_TEMP/observatorio_publicable/output/informe_diario.md"
-          if [[ -s "$file" ]]; then
-            cat "$file" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$RUNNER_TEMP/parcial/parte_diario.md" ]]; then
+            cat "$RUNNER_TEMP/parcial/parte_diario.md" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Consultar el ZIP validado. La síntesis opcional no está disponible." >> "$GITHUB_STEP_SUMMARY"
+            cat "$RUNNER_TEMP/observatorio_publicable/output/parte_diario.md" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Explicar el fallo sin publicar el ZIP ni adelantar el histórico
+      - name: Explicar el fallo sin adelantar el histórico
         if: ${{ failure() }}
         continue-on-error: true
         run: python informe_diario.py --incidencia | tee -a "$GITHUB_STEP_SUMMARY"

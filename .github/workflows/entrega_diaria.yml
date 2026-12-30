@@ -1,0 +1,41 @@
+name: Entrega diaria por Telebro
+on:
+  workflow_run:
+    workflows: ["Observatorio 6+1"]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: entrega-telebro
+  cancel-in-progress: false
+
+jobs:
+  entregar:
+    if: >-
+      github.repository == 'Alphagolf17/observatorio-6plus1' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/observatorio.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: observatorio-telegram
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Entregar una vez y confirmar el servicio
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGEN_ID: ${{ github.event.workflow_run.id }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HEALTHCHECKS_URL: ${{ secrets.HEALTHCHECKS_URL }}
+        run: python entrega_diaria.py

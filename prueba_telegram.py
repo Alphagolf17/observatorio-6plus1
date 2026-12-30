@@ -113,32 +113,40 @@ def identificar(token, clave, ahora):
     return candidatos.pop()
 
 
-def enviar(raw, texto, dia, token, chat):
+def enviar(raw, texto, dia, token, chat, *, parcial=False):
     """Una petición, sin reenvíos ni redirecciones. No registrar URL o respuesta."""
     exigir(re.fullmatch(r"[1-9][0-9]*:[A-Za-z0-9_-]+", token))
     exigir(re.fullmatch(r"[1-9][0-9]{0,15}", chat))
     exigir(0 < len(raw) <= MAXIMO and len(texto) <= 1024)
     separador = secrets.token_hex(24)
+    prefijo = "parcial" if parcial else "observatorio"
     campos = dict(chat_id=chat, caption=texto, protect_content="true")
     cuerpo = bytearray()
     for nombre, contenido in campos.items():
         cuerpo.extend((f'--{separador}\r\nContent-Disposition: form-data; name="{nombre}"'
                        f'\r\n\r\n{contenido}\r\n').encode("utf-8"))
     cuerpo.extend((f'--{separador}\r\nContent-Disposition: form-data; name="document"; '
-                   f'filename="observatorio-{dia}.zip"\r\nContent-Type: application/zip\r\n\r\n').encode())
+                   f'filename="{prefijo}-{dia}.zip"\r\nContent-Type: application/zip\r\n\r\n').encode())
     cuerpo.extend(raw)
     cuerpo.extend(f"\r\n--{separador}--\r\n".encode())
     cliente = http.client.HTTPSConnection("api.telegram.org", timeout=30)
     try:
+        try:
+            cliente.connect()
+        except OSError:
+            raise SinEnvio("No se pudo conectar a Telegram.") from None
         cliente.request("POST", f"/bot{token}/sendDocument", body=bytes(cuerpo),
                         headers={"Content-Type": "multipart/form-data; boundary=" + separador})
         respuesta = cliente.getresponse()
+        if respuesta.status in (400, 401, 403, 404, 429):
+            raise SinEnvio("Telegram rechazó el envío.")
         exigir(respuesta.status == 200)
         data = json.loads(respuesta.read(262144))
         exigir(data["ok"] is True)
         msg = data["result"]
         exigir(msg["chat"]["type"] == "private" and str(msg["chat"]["id"]) == chat)
         exigir(type(msg["message_id"]) is int and msg["message_id"] > 0 and msg["document"]["file_id"])
+        return msg["message_id"]
     finally:
         cliente.close()
 
@@ -172,6 +180,8 @@ def ejecutar(modo, carpeta, run_id=None):
     raw = path.read_bytes()
     try:
         enviar(raw, texto, dia, token, chat)
+    except SinEnvio:
+        raise
     except Exception:
         raise EnvioIncierto from None
     print("Telegram aceptó el documento en el chat privado configurado. Lectura sin confirmar.")
