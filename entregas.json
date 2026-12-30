@@ -3,9 +3,10 @@
   "sesiones": {
     "2026-12-29": {
       "completo": {
-        "estado": "reservado",
+        "estado": "confirmado",
+        "referencia": "52226263778909d9a60e5d4c",
         "run": 52719749606,
-        "utc": "2026-12-30T09:22:40.103313+00:00"
+        "utc": "2026-12-30T09:22:42.358566+00:00"
       }
     }
   },
