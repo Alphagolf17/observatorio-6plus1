@@ -517,3 +517,12 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   FIFO acreditado. Reutiliza cálculo PR89 y concentración base una sola vez.
   Agregado solo con pares completos; subtotal comparable separado. No
   recalcula lotes, no infiere fiscalidad o vigencia de costes.
+
+- **H-REG-RS-001 (30/12/2026):** pérdida de liderazgo relativo QQQ/SPY
+  a 20 intervalos, cruce >=0 a <0, objetivo deterioro SPY H20
+  (−5% antes de +5%). Cohorte 2017–19 y calentamiento 2016.
+  734 fechas válidas, 37 alertas válidas (2 TP/35 FP), 608 TN, 89 FN;
+  precisión 5,4054% < prevalencia 12,3978%, resultado negativo,
+  no promover ni optimizar. Dos alertas adicionales sin maduración.
+  Dos nuevos tests, nueve focales; CLI real, reserva intacta.
+  No flujos, no señal ni producción.

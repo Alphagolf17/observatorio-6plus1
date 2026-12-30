@@ -100,7 +100,26 @@ def sma_crossings(sessions, bars):
     return signals
 
 
-def evaluate(bars, symbol="SPY", *, detector="correction"):
+def relative_crossings(sessions, spy, qqq):
+    """20 intervalos de cierres alineados; transición de diferencia >=0 a <0."""
+    trailing, previous_state, signals = [], None, {}
+    for d in sessions:
+        a = spy.get(d, (None, None))[1]
+        b = qqq.get(d, (None, None))[1]
+        if any(v is None or not isfinite(v) or v <= 0 for v in (a,b)):
+            previous_state = None
+            trailing.clear()
+            signals[d] = None
+            continue
+        trailing.append((a,b))
+        trailing = trailing[-21:]
+        state = (b/trailing[0][1] < a/trailing[0][0] if len(trailing)==21 else None)
+        signals[d] = (not previous_state and state) if previous_state is not None and state is not None else None
+        previous_state = state
+    return signals
+
+
+def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
     if symbol not in SYMBOLS:
         raise ValueError("Símbolo no admitido")
     sessions = calendar()
@@ -110,6 +129,12 @@ def evaluate(bars, symbol="SPY", *, detector="correction"):
         signals = sma_crossings(calendar(warmup=True), bars)
         signals = {d: signals[d] for d in sessions}
         objective = "adverse_before_recovery_at_closes"
+    elif detector == "relative20":
+        if symbol != "SPY" or qqq is None:
+            raise ValueError("Ensayo relativo requiere SPY objetivo y QQQ separado")
+        signals = relative_crossings(calendar(warmup=True), bars, qqq)
+        signals = {d: signals[d] for d in sessions}
+        objective = "adverse_before_recovery_at_closes"
     elif detector == "correction":
         signals = first_crossings(sessions, bars)
         objective = "recovery_before_adverse_at_closes"
@@ -117,9 +142,13 @@ def evaluate(bars, symbol="SPY", *, detector="correction"):
         raise ValueError("Detector desconocido")
     labels = {d: trajectory_label(d, sessions, bars, **PARAMS) for d in sessions}
     result = audit_detector(symbol, sessions, signals, labels, objective=objective, **PARAMS)
-    if detector == "sma50-200":
+    if detector in ("sma50-200","relative20"):
         result["detector"] = detector
         result["warmup_observed_sessions"] = len(set(bars) & (set(calendar(warmup=True))-set(sessions)))
+    if detector == "relative20":
+        result["qqq_observed_sessions"] = len(set(qqq) & set(sessions))
+        result["qqq_warmup_observed_sessions"] = len(set(qqq) & (set(calendar(warmup=True))-set(sessions)))
+        result["paired_observed_sessions"] = len(set(qqq) & set(bars) & set(sessions))
     result["observed_sessions"] = len(set(bars) & set(sessions))
     result["alert_episode_starts"] = [d.isoformat() for d in sessions if signals[d] is True]
     result["alerts"] = [{"day": d.isoformat(), "label_status": labels[d]["status"],
@@ -137,11 +166,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prices", type=Path, required=True)
     parser.add_argument("--symbol", choices=SYMBOLS, default="SPY")
-    parser.add_argument("--detector", choices=("correction","sma50-200"), default="correction")
+    parser.add_argument("--detector", choices=("correction","sma50-200","relative20"), default="correction")
+    parser.add_argument("--qqq-prices", type=Path, help="CSV QQQ para el detector relativo")
     args = parser.parse_args()
-    if args.detector == "sma50-200" and args.symbol != "SPY":
-        parser.error("Ensayo SMA predeclarado solo SPY")
-    print(json.dumps(evaluate(load_bars(args.prices, args.symbol, warmup=args.detector=="sma50-200"), args.symbol, detector=args.detector), indent=2, ensure_ascii=False))
+    if args.detector in ("sma50-200","relative20") and args.symbol != "SPY":
+        parser.error("Ensayo predeclarado con SPY como objetivo")
+    if (args.detector == "relative20") != (args.qqq_prices is not None):
+        parser.error("--qqq-prices se requiere exclusivamente con --detector relative20")
+    qqq = load_bars(args.qqq_prices, "QQQ", warmup=True) if args.qqq_prices else None
+    bars = load_bars(args.prices, args.symbol, warmup=args.detector!="correction")
+    print(json.dumps(evaluate(bars, args.symbol, detector=args.detector, qqq=qqq), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

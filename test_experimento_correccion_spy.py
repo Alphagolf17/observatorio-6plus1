@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 import io
 
-from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate, sma_crossings
+from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate, sma_crossings, relative_crossings
 
 
 class CorrectionTest(TestCase):
@@ -70,3 +70,30 @@ class CorrectionTest(TestCase):
                 "2020-01-02,INVALID,INVALID,BAD,BAD,BAD\n")
         with patch.object(Path,"open",return_value=io.StringIO(data)):
             self.assertIn(date(2016,1,4),load_bars(Path("csv"),warmup=True))
+
+    def test_relative_cross_equal_and_gap_no_lookahead(self):
+        days = [date(2016,1,1)+timedelta(days=i) for i in range(25)]
+        spy = {d:(100,100) for d in days}
+        qqq = {d:(200,200 if i<21 else 198) for i,d in enumerate(days)}
+        r = relative_crossings(days,spy,qqq)
+        self.assertIsNone(r[days[20]])
+        self.assertIs(r[days[21]],True)
+        self.assertIs(r[days[22]],False)
+        qqq[days[24]] = (200,1000)
+        self.assertIs(relative_crossings(days,spy,qqq)[days[21]],True)
+        spy.pop(days[20])
+        self.assertIsNone(relative_crossings(days,spy,qqq)[days[21]])
+
+    def test_relative_uses_both_symbols_and_cohort(self):
+        days = calendar(warmup=True)
+        spy = {d:(100,100) for d in days}
+        qqq = {d:(200,200) for d in days}
+        r = evaluate(spy, detector="relative20", qqq=qqq)
+        self.assertEqual(r["valid_count"],734)
+        self.assertEqual(r["warmup_observed_sessions"],252)
+        self.assertEqual(r["qqq_warmup_observed_sessions"],252)
+        self.assertEqual(r["paired_observed_sessions"],754)
+        self.assertEqual(r["objective"],"adverse_before_recovery_at_closes")
+        self.assertEqual(r["alert_episode_starts"],[])
+        with self.assertRaises(ValueError):
+            evaluate(spy, detector="relative20")
