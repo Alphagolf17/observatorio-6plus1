@@ -113,6 +113,36 @@ class PruebaTelegram(unittest.TestCase):
             piloto.identificar(self.args[3], "", 5000)
         self.https.assert_not_called()
 
+    def test_diagnostico_privado_antes_y_despues_de_intentar_enviar(self):
+        token, clave = self.args[3], "claveDePrueba12345"
+        entorno = dict(GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_RUN_ATTEMPT="1",
+                       GITHUB_REPOSITORY=piloto.selector.REPO, GITHUB_REF="refs/heads/main",
+                       TELEGRAM_BOT_TOKEN=token, TELEGRAM_VINCULO=clave)
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, entorno, clear=True), \
+                patch("sys.argv", ["piloto", "enviar", d]), \
+                patch.object(piloto, "preparar", return_value=("Prueba", self.args[2])):
+            (Path(d)/piloto.META).write_text("{}")
+            (Path(d)/piloto.ARCHIVO).write_bytes(self.args[0])
+            self.respuesta.read.return_value = b'{"ok":true,"result":[]}'
+            for estado, motivo in [(200, "/vincular"), (401, "no reconoce"), (409, "Conflicto"),
+                                   (500, "consultar la vinculación")]:
+                self.respuesta.status = estado
+                self.cliente.request.reset_mock()
+                with self.assertRaisesRegex(SystemExit, "No se envió nada.*" + motivo) as fallo:
+                    piloto.main()
+                self.cliente.request.assert_called_once()
+                self.assertTrue(self.cliente.request.call_args.args[1].endswith("/getUpdates"))
+                for dato in (token, clave):
+                    self.assertNotIn(dato, str(fallo.exception))
+            os.environ["TELEGRAM_CHAT_ID"] = "123456789"
+            self.cliente.getresponse.side_effect = TimeoutError(token + clave)
+            self.cliente.request.reset_mock()
+            with self.assertRaisesRegex(SystemExit, "Envío sin confirmar") as fallo:
+                piloto.main()
+            self.cliente.request.assert_called_once()
+            for dato in (token, clave, os.environ["TELEGRAM_CHAT_ID"]):
+                self.assertNotIn(dato, str(fallo.exception))
+
     def test_ensayo_con_zip_de_prueba_sin_sintesis(self):
         from hashlib import sha256
         from zipfile import ZipFile
