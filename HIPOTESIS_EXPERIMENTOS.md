@@ -381,3 +381,32 @@ no señal validada. Un componente de solapamiento, máximo 35 ventanas
 disjuntas (no independientes). No representa el índice cash, precio
 ejecutable, hora disponible histórica, causalidad ni probabilidades.
 v2 SPY por defecto reproducido sin cambio (1/1/603/65).
+
+### H-REG-RS-001 · pérdida de liderazgo QQQ/SPY (30/12/2026)
+
+Protocolo previo: pérdida de liderazgo de proxy Nasdaq-100 (no índice
+tecnológico puro, no RSP ni flujos) puede anticipar deterioro del mercado
+amplio. Con los mismos cierres ajustados USD de SPY y QQQ, retorno
+móvil de 20 intervalos (21 cierres consecutivos comunes, t−20..t),
+estado adverso si retorno QQQ menos retorno SPY <0; alerta únicamente
+si cruza desde >=0 (igualdad válida), reiniciar si falta cierre de
+cualquiera. Sin optimizar ni elegir otros parámetros. Cohorte 2017–19,
+calentamiento 2016, reserva 2020+ intacta; calendario de H-REG-SMA-001
+(Arca; QQQ fechas observadas coinciden, no acreditación independiente
+de calendario Nasdaq completo). SPY etiqueta deterioro −5% antes
+de +5%, H20 cierres a partir de apertura siguiente proxy, objetivo
+adverso de PR90. Criterio previo descriptivo: precisión >= prevalencia
+propia, informar omisiones/solape, insuficiente para certificar uso.
+Snapshots ajustados 19/12 14:57 UTC, mismos SHA256 truncados de v2-T1.
+
+Reproducción: `python experimento_correccion_spy.py --prices <SPY CSV> --detector relative20 --qqq-prices <QQQ CSV>`.
+SPY/QQQ 252/252 calentamiento y 754/754 cohorte ambos, 734 fechas
+válidas, 20 cola sin maduración. 39 cruces, 2 sin etiqueta madura
+(03/12 y 09/12/2019). En 37 alertas válidas: 2 TP, 35 FP, 608 TN,
+89 FN; deterioros detectados 04/10 y 08/11/2018, ambos adverso solo.
+Precisión 2/37=5,4054%, prevalencia 91/734=12,3978%, omite 89/91
+objetivos. Referencia nunca alerta TN 643/FN 91. Un componente de
+solapamiento y máximo 35 ventanas disjuntas en cohorte válida
+(no independencia). Resultado negativo: no cumple criterio previo,
+no promover ni ajustar umbrales en la misma muestra. Descriptivo,
+no precios ejecutables, PIT, causalidad ni probabilidades.
