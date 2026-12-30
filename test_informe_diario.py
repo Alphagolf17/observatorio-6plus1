@@ -354,3 +354,42 @@ class DailyTests(unittest.TestCase):
             with patch("sys.argv",["informe_diario.py",mode,"--cartera-eur","fake.json"]), \
                  self.assertRaises(SystemExit):
                 report.main()
+
+    def test_private_portfolio_optional_fifo_complete_and_partial(self):
+        from unittest.mock import patch
+        from no_realizado_cartera_eur import concentracion as original
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"local.json"
+            ids=["XX0000000001","XX0000000002"]
+            rows=[dict(isin=i,mic="XETR",moneda="EUR",sesion="2026-01-07",
+                       tipo="cierre",cantidad="1",precio=q) for i,q in zip(ids,["50","100"])]
+            c={i:dict(instrumento=i,fecha_corte="2026-01-06",cantidad_restante="1",coste_restante_eur=q)
+               for i,q in zip(ids,["70","60"])}
+            data=dict(sesion="2026-01-07",esperados=dict.fromkeys(ids,"XETR"),posiciones=rows,
+                      efectivo=dict(importe="50",moneda="EUR",sesion="2026-01-07",confirmado=False),
+                      costes_fifo=c)
+            def run():
+                p.write_text(json.dumps(data))
+                with patch("no_realizado_cartera_eur.concentracion",wraps=original) as spy, \
+                     patch("concentracion_cartera_eur.concentracion") as direct:
+                    panel="\n".join(report.private_portfolio_lines(p))
+                    self.assertEqual(spy.call_count,1)
+                    direct.assert_not_called()
+                return panel
+            text=run()
+            self.assertIn("2/2 pares compatibles",text)
+            self.assertIn("Coste restante: 130.00 EUR",text)
+            self.assertIn("no realizado indicativo: +20.00 EUR",text)
+            self.assertIn("Total indicativo con efectivo: 200.00 EUR",text)
+            c[ids[1]]["cantidad_restante"]="2"
+            text=run()
+            self.assertIn("1/2 pares compatibles",text)
+            self.assertIn("Sin P/L total",text)
+            self.assertIn("Solo subconjunto comparable: coste 70.00 EUR",text)
+            self.assertIn("Total indicativo con efectivo: 200.00 EUR",text)
+            c[ids[1]]["cantidad_restante"]="1"
+            c[ids[1]]["instrumento"]="otro"
+            self.assertIn("1/2 pares compatibles",run())
+            c[ids[1]]["instrumento"]=ids[1]
+            c[ids[1]]["fecha_corte"]="2026-01-08"
+            self.assertIn("1/2 pares compatibles",run())

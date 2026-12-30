@@ -510,3 +510,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   texto, moneda EUR, sesión coincidente y confirmado booleano. Solo stdout;
   no publicar entrada ni salida privada, no pasar a workflow/ZIP/Telegram.
   Cobertura parcial no da total/HHI, sin TWR ni retornos.
+
+- **Informe privado, P/L documental opcional:** en JSON de `--cartera-eur`,
+  `costes_fifo` mapa por ISIN con instrumento idéntico, fecha_corte ISO,
+  cantidad_restante y coste_restante_eur como texto decimal, procedentes de
+  FIFO acreditado. Reutiliza cálculo PR89 y concentración base una sola vez.
+  Agregado solo con pares completos; subtotal comparable separado. No
+  recalcula lotes, no infiere fiscalidad o vigencia de costes.
