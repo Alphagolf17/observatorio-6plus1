@@ -184,9 +184,31 @@ def private_portfolio_lines(path):
     if cash is not None and (cash["moneda"] != "EUR" or date.fromisoformat(cash["sesion"]) != session
                              or type(cash["confirmado"]) is not bool):
         raise ValueError("Efectivo sin moneda, sesión o estado compatible")
-    r = concentracion(expected, positions, sesion=session,
-                      efectivo=None if cash is None else decimal(cash["importe"]),
-                      efectivo_confirmado=False if cash is None else cash["confirmado"])
+    cash_args = dict(efectivo=None if cash is None else decimal(cash["importe"]),
+                     efectivo_confirmado=False if cash is None else cash["confirmado"])
+    pnl = None
+    if "costes_fifo" in data:
+        from no_realizado_cartera_eur import CosteFIFO, no_realizado
+        costes = {}
+        raw = data["costes_fifo"]
+        if isinstance(raw, dict):
+            for isin in expected:
+                if isin not in raw:
+                    continue
+                try:
+                    c = raw[isin]
+                    if c["instrumento"] != isin:
+                        continue
+                    costes[isin] = CosteFIFO(
+                        dict(instrumento=isin, cantidad_restante=decimal(c["cantidad_restante"]),
+                             coste_restante_eur=decimal(c["coste_restante_eur"])),
+                        date.fromisoformat(c["fecha_corte"]))
+                except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
+                    continue
+        pnl = no_realizado(expected, positions, costes, sesion=session, **cash_args)
+        r = pnl["concentracion_base"]
+    else:
+        r = concentracion(expected, positions, sesion=session, **cash_args)
     control = r["cobertura"]
     states = control["estado_por_isin"]
     valid = {i: x for i, x in states.items() if x in {"cierre", "ultima_operacion"}}
@@ -219,6 +241,25 @@ def private_portfolio_lines(path):
                              f"{metrics['top5']:.2%}; HHI activos {metrics['hhi_activos']:.4f}.")
         if r["hhi_total_incluido_efectivo"] is not None:
             lines.append(f"- HHI total incluidos activos y caja: {r['hhi_total_incluido_efectivo']:.4f}.")
+    if pnl is not None:
+        lines.append(f"P/L no realizado frente a coste FIFO documental: "
+                     f"{pnl['pares_comparables']}/{pnl['pares_esperados']} pares compatibles.")
+        if pnl["total"] is not None:
+            total = pnl["total"]
+            lines.append(f"Coste restante: {total['coste_eur']:.2f} EUR · "
+                         f"no realizado indicativo: {total['no_realizado_eur']:+.2f} EUR.")
+        else:
+            lines.append("Sin P/L total de cartera por coste o marca incompletos.")
+            subtotal = pnl["subtotal_comparable"]
+            if subtotal is not None:
+                lines.append(f"Solo subconjunto comparable: coste {subtotal['coste_eur']:.2f} EUR "
+                             f"· no realizado indicativo {subtotal['no_realizado_eur']:+.2f} EUR.")
+        fechas = sorted({f["fecha_corte_coste"] for f in pnl["por_isin"]
+                         if f["estado"] == "comparable"})
+        if fechas:
+            lines.append("Cortes de coste de pares comparables: " + ", ".join(fechas) + ".")
+        lines.append("Igual cantidad no acredita vigencia del coste ante operaciones posteriores "
+                     "no reportadas; no fiscalidad.")
     lines.append("Marcas y saldo declarados por llamante; no verifica bróker, simultaneidad, "
                  "flujos, rentabilidad, TWR/MWR, ni exposición indirecta.")
     return lines

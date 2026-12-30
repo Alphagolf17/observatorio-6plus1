@@ -17,7 +17,8 @@ def _decimal(x):
     return isinstance(x, Decimal) and x.is_finite()
 
 
-def no_realizado(esperados, posiciones, costes, *, sesion):
+def no_realizado(esperados, posiciones, costes, *, sesion, efectivo=None,
+                 efectivo_confirmado=False):
     """Compara nominal EUR por ISIN con lote FIFO de unidades idénticas.
 
     El llamante suministra la salida FIFO documental, identidad exacta y fecha
@@ -25,7 +26,8 @@ def no_realizado(esperados, posiciones, costes, *, sesion):
     No verifica si hubo operaciones no reportadas posteriores al libro.
     """
     posiciones = list(posiciones)
-    base = concentracion(esperados, posiciones, sesion=sesion)
+    base = concentracion(esperados, posiciones, sesion=sesion, efectivo=efectivo,
+                         efectivo_confirmado=efectivo_confirmado)
     cobertura = base["cobertura"]
     por_isin = {p.marca.isin: p for p in posiciones}
     filas = []
@@ -64,7 +66,7 @@ def no_realizado(esperados, posiciones, costes, *, sesion):
     completo = base["estado"] == "indicativo_completo" and len(comparables) == len(esperados)
     return {
         "estado": "indicativo_completo" if completo else "parcial",
-        "cobertura_marcas": cobertura,
+        "cobertura_marcas": cobertura, "concentracion_base": base,
         "pares_comparables": len(comparables), "pares_esperados": len(esperados),
         "por_isin": filas, "subtotal_comparable": resumen,
         "total": resumen if completo else None,
