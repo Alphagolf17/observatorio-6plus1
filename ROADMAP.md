@@ -501,3 +501,12 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   --consultas --agenda-resultados [--asml-evidence evidencia.json]` reutiliza
   PR82. Fechas programadas y horas solo donde consten, seguimiento UTC/Madrid,
   fuente y modo de captura; 0/2 o 1/2 no bloquea el informe. Sin cambiar workflow.
+
+- **Informe, cartera EUR privada (solo lectura local):** `python informe_diario.py
+  --archivo --cartera-eur <JSON local>` reutiliza cobertura/concentración EUR.
+  JSON: `sesion` ISO, `esperados` mapa ISIN/MIC, `posiciones` lista de ISIN,
+  MIC, moneda, sesión, tipo, cantidad/precio nominal como texto decimal,
+  instante ISO con zona opcional; `efectivo` opcional con importe decimal
+  texto, moneda EUR, sesión coincidente y confirmado booleano. Solo stdout;
+  no publicar entrada ni salida privada, no pasar a workflow/ZIP/Telegram.
+  Cobertura parcial no da total/HHI, sin TWR ni retornos.

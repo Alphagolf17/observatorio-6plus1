@@ -303,3 +303,54 @@ class DailyTests(unittest.TestCase):
         panel="\n".join(report.earnings_agenda_lines(run(now,lambda _: "")))
         self.assertIn("0/2 eventos",panel)
         self.assertNotIn("2027-01-14",panel)
+
+    def test_private_portfolio_cli_archive_and_partial(self):
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"secret-name.json"
+            ids=["XX0000000001","XX0000000002"]
+            rows=[dict(isin=i,mic="XETR",moneda="EUR",sesion="2026-01-07",
+                       tipo="ultima_operacion",cantidad="1",precio=q,
+                       instante=f"2026-01-07T10:0{j}:00+01:00") for j,(i,q) in enumerate(zip(ids,["50","100"]))]
+            data=dict(sesion="2026-01-07",esperados=dict.fromkeys(ids,"XETR"),
+                      posiciones=rows,efectivo=dict(importe="50",moneda="EUR",sesion="2026-01-07",confirmado=False))
+            def execute():
+                p.write_text(json.dumps(data))
+                with patch("sys.argv",["informe_diario.py","--archivo","--cartera-eur",str(p)]), \
+                     patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                     patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]):
+                    report.main()
+                return stdout.getvalue()
+            text=execute()
+            for item in ("2/2 marcas","últimas operaciones 2","10:00:00+01:00","10:01:00+01:00",
+                         "Efectivo: estimado","Invertido indicativo: 150.00 EUR",
+                         "Total indicativo con efectivo: 200.00 EUR","66.67% / 100.00% / 100.00%"):
+                self.assertIn(item,text)
+            self.assertNotIn("secret-name",text)
+            self.assertNotIn(ids[0],text)
+            data["posiciones"]=rows[:1]
+            text=execute()
+            self.assertIn("1/2 marcas",text)
+            self.assertIn("Cobertura parcial: sin patrimonio total ni concentración",text)
+            self.assertNotIn("Total indicativo con efectivo:",text)
+            self.assertNotIn("HHI",text)
+
+    def test_private_portfolio_invalid_no_path_or_values(self):
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"private-path.json"
+            p.write_text('{"sesion":"invalid-secret-value"}')
+            with patch("sys.argv",["informe_diario.py","--archivo","--cartera-eur",str(p)]), \
+                 patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                 patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]):
+                report.main()
+            text=stdout.getvalue()
+            self.assertIn("Cartera EUR local sin verificar",text)
+            self.assertNotIn("private-path",text)
+            self.assertNotIn("invalid-secret-value",text)
+
+    def test_private_portfolio_requires_archive(self):
+        for mode in ("--diario","--incidencia"):
+            with patch("sys.argv",["informe_diario.py",mode,"--cartera-eur","fake.json"]), \
+                 self.assertRaises(SystemExit):
+                report.main()

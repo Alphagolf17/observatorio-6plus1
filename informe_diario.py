@@ -145,6 +145,85 @@ def earnings_agenda_lines(data):
     return lines
 
 
+def private_portfolio_lines(path):
+    """Entrada local explícita, no se escribe ni consulta al proveedor."""
+    from decimal import Decimal
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from cobertura_cartera_eur import MarcaEUR
+    from concentracion_cartera_eur import PosicionEUR, concentracion
+
+    def unique_keys(pairs):
+        out = {}
+        for k, v in pairs:
+            if k in out:
+                raise ValueError("Clave duplicada")
+            out[k] = v
+        return out
+
+    def decimal(x):
+        if not isinstance(x, str):
+            raise ValueError("Decimal como texto requerido")
+        return Decimal(x)
+
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    session = date.fromisoformat(data["sesion"])
+    expected = data["esperados"]
+    positions, stamps = [], {}
+    for row in data["posiciones"]:
+        mark = MarcaEUR(row["isin"], row["mic"], row["moneda"],
+                        date.fromisoformat(row["sesion"]), row["tipo"])
+        positions.append(PosicionEUR(mark, decimal(row["cantidad"]), decimal(row["precio"])))
+        stamp = row.get("instante")
+        if stamp is not None:
+            timestamp = datetime.fromisoformat(stamp)
+            if timestamp.utcoffset() is None or timestamp.date() != mark.sesion:
+                raise ValueError("Instante de marca sin zona o fecha incompatible")
+            stamps[mark.isin] = timestamp.astimezone(ZoneInfo("Europe/Madrid"))
+    cash = data.get("efectivo")
+    if cash is not None and (cash["moneda"] != "EUR" or date.fromisoformat(cash["sesion"]) != session
+                             or type(cash["confirmado"]) is not bool):
+        raise ValueError("Efectivo sin moneda, sesión o estado compatible")
+    r = concentracion(expected, positions, sesion=session,
+                      efectivo=None if cash is None else decimal(cash["importe"]),
+                      efectivo_confirmado=False if cash is None else cash["confirmado"])
+    control = r["cobertura"]
+    states = control["estado_por_isin"]
+    valid = {i: x for i, x in states.items() if x in {"cierre", "ultima_operacion"}}
+    times = [stamps[i] for i in valid if i in stamps]
+    lines = ["", "## Cartera EUR · entrada privada local, aparte del archivo", "",
+             f"Sesión declarada {session} · {len(valid)}/{control['marcas_esperadas']} marcas compatibles "
+             f"· cierres {sum(x=='cierre' for x in valid.values())} · últimas operaciones "
+             f"{sum(x=='ultima_operacion' for x in valid.values())}."]
+    if times:
+        lines.append(f"Intervalo de marcas con hora, Madrid: {min(times).isoformat()} a "
+                     f"{max(times).isoformat()} ({len(times)}/{len(valid)} con hora documentada).")
+    else:
+        lines.append("Intervalo horario de marcas no documentado.")
+    cash_labels = {"ausente":"ausente", "estimado":"estimado",
+                   "confirmado_por_llamante":"confirmado por llamante"}
+    lines.append("Efectivo: " + cash_labels[r["estado_efectivo"]] + ".")
+    if r["estado"] == "parcial":
+        lines.append("Cobertura parcial: sin patrimonio total ni concentración; subtotal observado "
+                     f"{r['subtotal_observado_eur']:.2f} EUR.")
+    else:
+        lines.append(f"Invertido indicativo: {r['invertido_eur']:.2f} EUR.")
+        if r["total_eur"] is not None:
+            lines.append(f"Total indicativo con efectivo: {r['total_eur']:.2f} EUR "
+                         f"· peso efectivo {r['peso_efectivo']:.2%}.")
+        for label, metrics in (("Invertido", r["concentracion_invertido"]),
+                               ("Total con efectivo", r["concentracion_total"])):
+            if metrics:
+                lines.append(f"- {label}: top 1/3/5 por nominal "
+                             f"{metrics['top1']:.2%} / {metrics['top3']:.2%} / "
+                             f"{metrics['top5']:.2%}; HHI activos {metrics['hhi_activos']:.4f}.")
+        if r["hhi_total_incluido_efectivo"] is not None:
+            lines.append(f"- HHI total incluidos activos y caja: {r['hhi_total_incluido_efectivo']:.4f}.")
+    lines.append("Marcas y saldo declarados por llamante; no verifica bróker, simultaneidad, "
+                 "flujos, rentabilidad, TWR/MWR, ni exposición indirecta.")
+    return lines
+
+
 def active(signal):
     return {r["signal"]: r["detail"] for r in signal["signals"] if r["risk"]}
 
@@ -276,6 +355,8 @@ def main():
                         help="añadir agenda Q4 de ASML/TSMC al consultar el archivo")
     parser.add_argument("--asml-evidence", type=Path,
                         help="evidencia IR local ASML (hasta 48 h), requiere --agenda-resultados")
+    parser.add_argument("--cartera-eur", type=Path, metavar="JSON",
+                        help="panel privado local EUR, solo --archivo y salida estándar")
     parser.add_argument("--internacional", action="store_true", help="añadir Seúl y París a la lectura del archivo")
     parser.add_argument("--sectores", nargs="?", const="sectors", choices=("sectors", "industries"),
                         help="añadir un lote de sectores o industrias al consultar el archivo")
@@ -288,6 +369,8 @@ def main():
         parser.error("Los paneles opcionales requieren --archivo --consultas")
     if args.cuentas_extranjeras and len(args.cuentas_extranjeras) > 2:
         parser.error("--cuentas-extranjeras acepta hasta dos JSON locales")
+    if args.cartera_eur and not args.archivo:
+        parser.error("--cartera-eur solo se admite con --archivo")
     if args.incidencia:
         print("\n\n".join(line for line in incident() if line))
         return
@@ -359,6 +442,11 @@ def main():
         if args.cuentas_extranjeras:
             lines.extend(foreign_accounts_lines(args.cuentas_extranjeras, multi["reference_close_date"]))
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
+    if args.cartera_eur:
+        try:
+            lines.extend(private_portfolio_lines(args.cartera_eur))
+        except (ValueError, KeyError, TypeError, ArithmeticError, OSError, AttributeError):
+            lines.extend(["", "Cartera EUR local sin verificar; entrada incompatible o no disponible."])
     text = "\n".join(lines) + "\n"
     if args.archivo:
         print("**Lectura de archivo.** Las consultas opcionales corresponden al momento de lectura.\n")
