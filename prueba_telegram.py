@@ -66,16 +66,30 @@ def preparar(meta, archivo, ahora):
     return texto, dia
 
 
+class SinEnvio(ValueError):
+    """Solo admite mensajes fijos, sin datos de la API ni de los secretos."""
+
+
+class EnvioIncierto(Exception):
+    """Es posible que el documento ya esté en el chat."""
+
+
 def identificar(token, clave, ahora):
     """Solo para la primera prueba con un bot nuevo. Nunca elegir el último chat por defecto."""
-    exigir(re.fullmatch(r"[1-9][0-9]*:[A-Za-z0-9_-]+", token))
-    exigir(re.fullmatch(r"[A-Za-z0-9_-]{16,64}", clave))
+    if not re.fullmatch(r"[1-9][0-9]*:[A-Za-z0-9_-]+", token):
+        raise SinEnvio("Revisar el formato de TELEGRAM_BOT_TOKEN.")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", clave):
+        raise SinEnvio("Revisar el formato de TELEGRAM_VINCULO.")
     cliente = http.client.HTTPSConnection("api.telegram.org", timeout=15)
     try:
         # Sin offset, para no consumir actualizaciones de otro proceso.
         cliente.request("POST", f"/bot{token}/getUpdates", body=b"timeout=0&limit=100",
                         headers={"Content-Type": "application/x-www-form-urlencoded"})
         respuesta = cliente.getresponse()
+        if respuesta.status in (401, 404):
+            raise SinEnvio("Telegram no reconoce el bot. Revisar TELEGRAM_BOT_TOKEN.")
+        if respuesta.status == 409:
+            raise SinEnvio("Conflicto al consultar mensajes. Revisar webhook u otro lector del bot.")
         exigir(respuesta.status == 200)
         data = json.loads(respuesta.read(2_000_000))
         exigir(data["ok"] is True and isinstance(data["result"], list) and len(data["result"]) < 100)
@@ -92,7 +106,10 @@ def identificar(token, clave, ahora):
                 and type(m.get("date")) is int and 0 <= ahora - m["date"] <= 3600
                 and secrets.compare_digest(m.get("text", "").encode(), ("/vincular " + clave).encode())):
             candidatos.add(str(chat["id"]))
-    exigir(len(candidatos) == 1)
+    if not candidatos:
+        raise SinEnvio("No hay /vincular válido en la última hora. Repetirlo en privado con la clave exacta.")
+    if len(candidatos) != 1:
+        raise SinEnvio("Varios chats coinciden. Cambiar TELEGRAM_VINCULO y vincular en privado.")
     return candidatos.pop()
 
 
@@ -142,12 +159,21 @@ def ejecutar(modo, carpeta, run_id=None):
            and os.environ.get("GITHUB_REPOSITORY") == selector.REPO
            and os.environ.get("GITHUB_REF") == "refs/heads/main"
            and os.environ.get("GITHUB_RUN_ATTEMPT") == "1")
-    token = os.environ["TELEGRAM_BOT_TOKEN"]
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
     chat = os.environ.get("TELEGRAM_CHAT_ID", "")
     if not chat:
-        chat = identificar(token, os.environ.get("TELEGRAM_VINCULO", ""), datetime.now(timezone.utc).timestamp())
+        try:
+            chat = identificar(token, os.environ.get("TELEGRAM_VINCULO", ""), datetime.now(timezone.utc).timestamp())
+        except SinEnvio:
+            raise
+        except Exception:
+            raise SinEnvio("No se pudo consultar la vinculación con Telegram.") from None
         texto += f"\nTu TELEGRAM_CHAT_ID es {chat}. Guárdalo en GitHub como secreto y elimina TELEGRAM_VINCULO."
-    enviar(path.read_bytes(), texto, dia, token, chat)
+    raw = path.read_bytes()
+    try:
+        enviar(raw, texto, dia, token, chat)
+    except Exception:
+        raise EnvioIncierto from None
     print("Telegram aceptó el documento en el chat privado configurado. Lectura sin confirmar.")
 
 
@@ -159,9 +185,11 @@ def main():
     args = parser.parse_args()
     try:
         ejecutar(args.modo, args.carpeta, args.run_id)
+    except SinEnvio as motivo:
+        raise SystemExit(f"No se envió nada. {motivo}") from None
+    except EnvioIncierto:
+        raise SystemExit("Envío sin confirmar. Revisar el chat antes de repetir.") from None
     except Exception:
-        if args.modo == "enviar":
-            raise SystemExit("Envío sin confirmar. Revisar configuración y chat antes de repetir.") from None
         raise SystemExit("No se ha podido obtener o validar la publicación. No se envió nada.") from None
 
 
