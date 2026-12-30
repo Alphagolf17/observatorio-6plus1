@@ -194,8 +194,8 @@ class PublicationIntegrationTests(unittest.TestCase):
         preflight = workflow.index("bash persistir_publicacion.sh comprobar", prepare)
         upload = workflow.index("uses: actions/upload-artifact@v4", preflight)
         persist = workflow.index("bash persistir_publicacion.sh persistir", upload)
-        guards = ('if: ${{ success() && github.ref == \'refs/heads/main\' }}',
-                  'if: ${{ success() }}')
+        guards = ("if: ${{ success() && github.ref == 'refs/heads/main' && steps.parte.outputs.tipo == 'completo' }}",
+                  "if: ${{ success() && steps.parte.outputs.tipo == 'completo' }}")
         self.assertIn(guards[0], workflow[prepare:preflight])
         self.assertIn(guards[1], workflow[preflight:upload])
         self.assertIn(guards[0], workflow[upload:persist])
