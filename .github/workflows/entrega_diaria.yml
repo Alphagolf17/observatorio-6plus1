@@ -1,7 +1,8 @@
 name: Entrega diaria por Telebro
 on:
   workflow_run:
-    workflows: ["Observatorio 6+1"]
+    # El filtro interpreta el signo + como operador si no se escapa.
+    workflows: ['Observatorio 6\+1']
     branches: [main]
     types: [completed]
 
