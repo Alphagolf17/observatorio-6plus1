@@ -202,3 +202,49 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(sector.call_count,1)
             self.assertEqual(sector.call_args.kwargs["group"],"industries")
             self.assertEqual(str(sector.call_args.args[0]),SESSION)
+
+    def test_foreign_accounts_only_archive_consultas(self):
+        for args in (["--archivo"], ["--diario","--consultas"], ["--incidencia","--consultas"]):
+            with patch("sys.argv", ["informe_diario.py", *args, "--cuentas-extranjeras", "a.json"]), \
+                 self.assertRaises(SystemExit):
+                report.main()
+
+    def test_foreign_accounts_cli_partial_and_sources(self):
+        import io
+        from test_finanzas_ia_extranjeras import sample as datos
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root/"a.json", root/"private-name.json"
+            a.write_text(json.dumps(datos("ASML")))
+            b.write_text("invalid")
+            # The fixture archive's session is earlier than the filings; use
+            # the explicit archive date for this test instead of current time.
+            ref = "2026-12-24"
+            args = ["informe_diario.py","--archivo","--consultas","--cuentas-extranjeras",str(a),str(b)]
+            with patch("sys.argv",args), patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                 patch.object(report,"archived",side_effect=[({"reference_close_date":ref},self.signal),(None,None)]), \
+                 patch.object(report,"report",return_value=["archivo válido"]), \
+                 patch.object(report,"context",return_value=[]), \
+                 patch.object(report.preapertura,"context",return_value=[]), \
+                 patch.object(report.actividad_oficial,"context",return_value=[]), \
+                 patch.object(report.opciones,"context",return_value=[]), \
+                 patch.object(report.riesgo_ciber,"context",return_value=[]):
+                report.main()
+            text=stdout.getvalue()
+            for item in ("archivo válido", "1/2 emisores", "ASML | 2026-09-30 | US-GAAP | EUR",
+                         "TSM | —", "20-F presentado 2026-02-26", "FCF proxy", "Sin datos imputados"):
+                self.assertIn(item.lower(),text.lower())
+            self.assertNotIn("private-name",text)
+
+    def test_foreign_accounts_future_duplicate_and_no_default(self):
+        from test_finanzas_ia_extranjeras import sample as datos
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"a.json"
+            p.write_text(json.dumps(datos("ASML")))
+            self.assertIn("0/2 emisores", "\n".join(report.foreign_accounts_lines([p],"2026-11-13")))
+            self.assertIn("0/2 emisores", "\n".join(report.foreign_accounts_lines([p,p],"2026-12-24")))
+            with patch("sys.argv",["informe_diario.py","--archivo"]), \
+                 patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                 patch.object(report,"foreign_accounts_lines") as panel:
+                report.main()
+                panel.assert_not_called()
