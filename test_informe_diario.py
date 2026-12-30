@@ -248,3 +248,58 @@ class DailyTests(unittest.TestCase):
                  patch.object(report,"foreign_accounts_lines") as panel:
                 report.main()
                 panel.assert_not_called()
+
+    def test_earnings_agenda_only_explicit_archive_consultas(self):
+        for args in (["--archivo","--agenda-resultados"],
+                     ["--diario","--consultas","--agenda-resultados"],
+                     ["--archivo","--consultas","--asml-evidence","a.json"]):
+            with patch("sys.argv",["informe_diario.py",*args]), self.assertRaises(SystemExit):
+                report.main()
+
+    def test_earnings_agenda_cli_manual_and_independent_degradation(self):
+        import io
+        from datetime import datetime, timezone
+        from calendario_resultados_ia import run, ASML
+        from test_calendario_resultados_ia import TSM_HTML
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"private-evidence-name.json"
+            now=datetime(2026,12,30,5,tzinfo=timezone.utc)
+            p.write_text(json.dumps(dict(source=ASML, period="Q4 2026",
+                    event_type="quarterly_and_full_year_results_date",
+                    date_announced="2027-01-27", captured_utc=now.isoformat())))
+            def loader(url):
+                if url==ASML:
+                    raise OSError("ASML unavailable")
+                return TSM_HTML
+            args=["informe_diario.py","--archivo","--consultas","--agenda-resultados","--asml-evidence",str(p)]
+            with patch("sys.argv",args), patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                 patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                 patch.object(report,"context",return_value=[]), \
+                 patch.object(report.preapertura,"context",return_value=[]), \
+                 patch.object(report.actividad_oficial,"context",return_value=[]), \
+                 patch.object(report.opciones,"context",return_value=[]), \
+                 patch.object(report.riesgo_ciber,"context",return_value=[]), \
+                 patch("calendario_resultados_ia.run",side_effect=lambda n,evidence:run(now,loader,evidence)):
+                report.main()
+            text=stdout.getvalue()
+            for item in ("2/2 eventos", "Conferencia de resultados", "2027-01-14T06:00:00+00:00",
+                         "2027-01-14T07:00:00+01:00", "2027-01-27 | Sin hora | Sin hora",
+                         "evidencia manual IR", "no resultados publicados"):
+                self.assertIn(item,text)
+            self.assertNotIn("private-evidence-name",text)
+
+    def test_earnings_agenda_partial_and_unavailable(self):
+        from datetime import datetime, timezone
+        from calendario_resultados_ia import run, ASML
+        from test_calendario_resultados_ia import TSM_HTML
+        now=datetime(2026,12,30,5,tzinfo=timezone.utc)
+        def loader(url):
+            if url==ASML:
+                raise OSError("unavailable")
+            return TSM_HTML
+        panel="\n".join(report.earnings_agenda_lines(run(now,loader)))
+        self.assertIn("1/2 eventos",panel)
+        self.assertIn("ASML: [fuente IR]",panel)
+        panel="\n".join(report.earnings_agenda_lines(run(now,lambda _: "")))
+        self.assertIn("0/2 eventos",panel)
+        self.assertNotIn("2027-01-14",panel)

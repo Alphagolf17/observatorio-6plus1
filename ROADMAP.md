@@ -496,3 +496,8 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   con fecha del ZIP como referencia y fuentes SEC visibles. Transcripción
   manual local por emisor, degradación independiente, sin FX/valoraciones
   ni consultas nuevas para ese panel. Sin cambios del workflow diario.
+
+- **Informe, agenda ASML/TSMC (opcional):** `python informe_diario.py --archivo
+  --consultas --agenda-resultados [--asml-evidence evidencia.json]` reutiliza
+  PR82. Fechas programadas y horas solo donde consten, seguimiento UTC/Madrid,
+  fuente y modo de captura; 0/2 o 1/2 no bloquea el informe. Sin cambiar workflow.

@@ -105,6 +105,46 @@ def foreign_accounts_lines(paths, reference):
     return lines
 
 
+def earnings_agenda(path=None):
+    """Consulta opcional de calendario IR, con respaldo ASML manual si procede."""
+    from calendario_resultados_ia import run
+    from datetime import datetime, timezone
+    evidence = None
+    if path:
+        try:
+            evidence = read(path)
+        except (OSError, ValueError):
+            evidence = {}
+    return run(datetime.now(timezone.utc), evidence=evidence)
+
+
+def earnings_agenda_lines(data):
+    labels = {"earnings_conference": "Conferencia de resultados",
+              "quarterly_and_full_year_results_date": "Fecha de resultados trimestrales y anuales"}
+    modes = {"direct_ir": "IR directa", "manual_ir_evidence": "evidencia manual IR"}
+    lines = ["", "## Agenda de resultados ASML/TSMC · consulta aparte del cierre", "",
+             f"{data['scope']} · {data['coverage']}/{data['expected']} eventos programados "
+             f"· consulta UTC {data['requested_utc']}.", "",
+             "| Emisor | Evento previsto | Fecha | Hora UTC | Hora Madrid | Evidencia |",
+             "|---|---|---|---|---|---|"]
+    for row in data["events"]:
+        lines.append("| " + " | ".join([row["symbol"], labels[row["event_type"]],
+                     row["date_announced"], row["scheduled_utc"] or "Sin hora",
+                     row["scheduled_madrid"] or "Sin hora",
+                     modes[row["capture_mode"]]]) + " |")
+    for symbol, source in sorted(data["sources"].items()):
+        status = source["status"]
+        if status in modes:
+            lines.append(f"- {symbol}: [{modes[status]}]({source['source']}) · captura UTC "
+                         f"{source['captured_utc']}.")
+        else:
+            lines.append(f"- {symbol}: [fuente IR]({source['source']}) sin programación verificable.")
+    lines.append("Agenda programada, no resultados publicados. La hora de conferencia TSM "
+                 "no es hora de publicación; ASML solo fecha. Evidencia manual no equivale "
+                 "a consulta directa, ni se renueva automáticamente.")
+    return lines
+
+
 def active(signal):
     return {r["signal"]: r["detail"] for r in signal["signals"] if r["risk"]}
 
@@ -232,13 +272,19 @@ def main():
     parser.add_argument("--cuentas", action="store_true", help="contrastar el piloto local con la SEC")
     parser.add_argument("--cuentas-extranjeras", nargs="+", type=Path, metavar="JSON",
                         help="añadir transcripciones SEC locales de ASML/TSM al archivo (hasta dos)")
+    parser.add_argument("--agenda-resultados", action="store_true",
+                        help="añadir agenda Q4 de ASML/TSMC al consultar el archivo")
+    parser.add_argument("--asml-evidence", type=Path,
+                        help="evidencia IR local ASML (hasta 48 h), requiere --agenda-resultados")
     parser.add_argument("--internacional", action="store_true", help="añadir Seúl y París a la lectura del archivo")
     parser.add_argument("--sectores", nargs="?", const="sectors", choices=("sectors", "industries"),
                         help="añadir un lote de sectores o industrias al consultar el archivo")
     args = parser.parse_args()
     if args.cuentas and not args.empresas:
         parser.error("--cuentas requiere --empresas")
-    if (args.empresas or args.internacional or args.sectores or args.cuentas_extranjeras) and not (args.archivo and args.consultas):
+    if args.asml_evidence and not args.agenda_resultados:
+        parser.error("--asml-evidence requiere --agenda-resultados")
+    if (args.empresas or args.internacional or args.sectores or args.cuentas_extranjeras or args.agenda_resultados) and not (args.archivo and args.consultas):
         parser.error("Los paneles opcionales requieren --archivo --consultas")
     if args.cuentas_extranjeras and len(args.cuentas_extranjeras) > 2:
         parser.error("--cuentas-extranjeras acepta hasta dos JSON locales")
@@ -274,6 +320,8 @@ def main():
                 from radar_multiactivo import download_close
                 sector = pool.submit(sector_run, date.fromisoformat(multi["reference_close_date"]),
                                      datetime.now(timezone.utc), download_close, group=args.sectores)
+            if args.agenda_resultados:
+                earnings = pool.submit(earnings_agenda, args.asml_evidence)
             intraday = pool.submit(preapertura.context)
             derivatives = pool.submit(opciones.context, multi["reference_close_date"])
             activity = pool.submit(actividad_oficial.context)
@@ -303,6 +351,11 @@ def main():
                     lines.extend(sector_lines(sector.result(), multi["reference_close_date"], args.sectores))
                 except Exception:
                     lines.extend(["", "Sectores/industrias complementarios sin verificar."])
+            if args.agenda_resultados:
+                try:
+                    lines.extend(earnings_agenda_lines(earnings.result()))
+                except Exception:
+                    lines.extend(["", "Agenda de resultados ASML/TSMC sin verificar (0/2)."])
         if args.cuentas_extranjeras:
             lines.extend(foreign_accounts_lines(args.cuentas_extranjeras, multi["reference_close_date"]))
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
