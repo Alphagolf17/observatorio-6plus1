@@ -145,6 +145,73 @@ def earnings_agenda_lines(data):
     return lines
 
 
+def private_scenario_lines(data, expected, positions, session, cash_args):
+    """Escenario explícito local; no genera shocks ni interpreta exposiciones."""
+    from decimal import Decimal
+    from escenario_cartera_eur import escenario_activos, escenario_grupos
+    from grupos_cartera_eur import Clasificacion
+
+    def shock(x):
+        if not isinstance(x, str):
+            raise ValueError("Shock decimal como texto requerido")
+        return Decimal(x)
+
+    mode = data["modo"]
+    if mode == "activo":
+        shocks = {isin: shock(v) for isin, v in data["shocks"].items()}
+        r = escenario_activos(expected, positions, shocks, sesion=session, **cash_args)
+    elif mode == "grupo":
+        mapping = {}
+        for isin, row in data["clasificaciones"].items():
+            if isin not in expected:
+                raise ValueError("Clasificación ajena")
+            mapping[isin] = Clasificacion(row["tipo"], row["grupo"], row["fuente"],
+                                          date.fromisoformat(row["disponible_desde"]),
+                                          row.get("nota_indirecta", ""))
+        shocks = {}
+        for row in data["shocks"]:
+            key = row["tipo"], row["grupo"]
+            if key in shocks:
+                raise ValueError("Shock duplicado")
+            shocks[key] = shock(row["shock"])
+        r = escenario_grupos(expected, positions, mapping, shocks, sesion=session, **cash_args)
+    else:
+        raise ValueError("Modo de escenario no previsto")
+
+    labels = {"ausente":"ausente", "estimado":"estimado",
+              "confirmado_por_llamante":"confirmado por llamante"}
+    cov = r["cobertura_marcas"]
+    lines = ["", "### Escenario estático hipotético · no predicción",
+             f"Modo {mode} · cobertura {cov['marcas_presentes']}/{cov['marcas_esperadas']} marcas "
+             f"· caja fija, efectivo {labels[r['estado_efectivo']]}."]
+    if r["estado"] == "abstencion":
+        reasons = {"marcas_incompletas":"marcas incompletas",
+                   "clasificacion_incompleta":"clasificación de grupos incompleta",
+                   "shocks_incompletos":"faltan shocks explícitos"}
+        lines.append("Sin resultado de escenario: " + reasons[r["motivo"]] + ".")
+        if r["faltan_shocks"]:
+            lines.append(f"Shocks ausentes: {len(r['faltan_shocks'])}.")
+    else:
+        lines.append(f"Pérdida firmada hipotética: {r['perdida_eur']:+.2f} EUR "
+                     f"· {r['perdida_pct_invertido']:+.2f}% del invertido.")
+        if r["perdida_pct_total"] is not None:
+            lines.append(f"Sobre total con caja fija: {r['perdida_pct_total']:+.2f}% "
+                         f"· patrimonio hipotético {r['total_final_eur']:.2f} EUR.")
+        else:
+            lines.append("Sin efectivo: no se calcula pérdida sobre patrimonio total.")
+        lines.extend(["", "| Instrumento/grupo directo | Shock EUR | Contribución pérdida EUR |",
+                      "|---|---:|---:|"])
+        for f in sorted(r["contribuciones"], key=lambda f: (-f["perdida_eur"], f["clave"])):
+            key = " / ".join(f["clave"]) if isinstance(f["clave"], tuple) else f["clave"]
+            key = key.replace("|", r"\|").replace("\n", " ").replace("\r", " ")
+            lines.append(f"| {key} | {f['shock']:+.2%} | {f['perdida_eur']:+.2f} |")
+        lines.append("Pérdida positiva; compensación negativa. Se suma sin redondear "
+                     "filas individualmente; el redondeo mostrado puede diferir en céntimos.")
+    lines.append("Supuestos explícitos, no probabilidades, correlaciones, horizonte, "
+                 "look-through, sensibilidad de derivados ni señal de inversión.")
+    return lines
+
+
 def private_portfolio_lines(path):
     """Entrada local explícita, no se escribe ni consulta al proveedor."""
     from decimal import Decimal
@@ -260,6 +327,11 @@ def private_portfolio_lines(path):
             lines.append("Cortes de coste de pares comparables: " + ", ".join(fechas) + ".")
         lines.append("Igual cantidad no acredita vigencia del coste ante operaciones posteriores "
                      "no reportadas; no fiscalidad.")
+    if "escenario" in data:
+        try:
+            lines.extend(private_scenario_lines(data["escenario"], expected, positions, session, cash_args))
+        except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
+            lines.extend(["", "Escenario estático local sin resultado; entrada incompatible."])
     lines.append("Marcas y saldo declarados por llamante; no verifica bróker, simultaneidad, "
                  "flujos, rentabilidad, TWR/MWR, ni exposición indirecta.")
     return lines

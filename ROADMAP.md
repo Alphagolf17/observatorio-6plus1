@@ -526,3 +526,11 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   no promover ni optimizar. Dos alertas adicionales sin maduración.
   Dos nuevos tests, nueve focales; CLI real, reserva intacta.
   No flujos, no señal ni producción.
+
+- **Informe privado, escenario explícito opcional:** en JSON de `--cartera-eur`,
+  `escenario` lleva `modo: activo` y `shocks` mapa ISIN a fracción de precio
+  EUR como texto decimal, o `modo: grupo`, `clasificaciones` por ISIN con
+  tipo/grupo/fuente/disponible_desde y `shocks` lista tipo/grupo/shock.
+  Reutiliza PR57/64; requiere cobertura y shocks íntegros, cero explícito,
+  caja fija, pérdidas/compensaciones firmadas y detalle solo stdout privado.
+  Hipótesis elegida, no señal, probabilidad, FX ni exposición indirecta.

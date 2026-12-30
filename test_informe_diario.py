@@ -393,3 +393,59 @@ class DailyTests(unittest.TestCase):
             c[ids[1]]["instrumento"]=ids[1]
             c[ids[1]]["fecha_corte"]="2026-01-08"
             self.assertIn("1/2 pares compatibles",run())
+
+    def test_private_scenario_explicit_asset_complete_and_partial(self):
+        import io
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"secret-scenario.json"
+            ids=["XX0000000001","XX0000000002"]
+            rows=[dict(isin=i,mic="XETR",moneda="EUR",sesion="2026-01-07",
+                       tipo="cierre",cantidad="1",precio=q) for i,q in zip(ids,["50","100"])]
+            data=dict(sesion="2026-01-07",esperados=dict.fromkeys(ids,"XETR"),posiciones=rows,
+                      efectivo=dict(importe="50",moneda="EUR",sesion="2026-01-07",confirmado=False),
+                      escenario=dict(modo="activo",shocks={ids[0]:"-.2",ids[1]:".01"}))
+            def execute():
+                p.write_text(json.dumps(data))
+                with patch("sys.argv",["informe_diario.py","--archivo","--cartera-eur",str(p)]), \
+                     patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                     patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]):
+                    report.main()
+                return stdout.getvalue()
+            text=execute()
+            for item in ("Escenario estático hipotético", "caja fija, efectivo estimado",
+                         "Pérdida firmada hipotética: +9.00 EUR", "+6.00% del invertido",
+                         "+4.50%", "+10.00", "-1.00", "no probabilidades"):
+                self.assertIn(item,text)
+            data["posiciones"]=rows[:1]
+            text=execute()
+            self.assertIn("Sin resultado de escenario: marcas incompletas",text)
+            self.assertNotIn("Pérdida firmada hipotética",text)
+            data["posiciones"]=rows
+            del data["escenario"]["shocks"][ids[1]]
+            self.assertIn("faltan shocks explícitos",execute())
+            data["escenario"]["shocks"]["private-error-value"]="-.1"
+            text=execute()
+            self.assertIn("Escenario estático local sin resultado",text)
+            self.assertNotIn("private-error-value",text)
+            self.assertNotIn("secret-scenario",text)
+            self.assertIn("Total indicativo con efectivo: 200.00 EUR",text)
+
+    def test_private_scenario_documented_group(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"local-group.json"
+            ids=["XX0000000001","XX0000000002"]
+            rows=[dict(isin=i,mic="XETR",moneda="EUR",sesion="2026-01-07",
+                       tipo="cierre",cantidad="1",precio=q) for i,q in zip(ids,["50","100"])]
+            clas={i:dict(tipo="accion_sector",grupo="grupo sintético",fuente="fixture",
+                         disponible_desde="2026-01-06") for i in ids}
+            data=dict(sesion="2026-01-07",esperados=dict.fromkeys(ids,"XETR"),posiciones=rows,
+                      escenario=dict(modo="grupo",clasificaciones=clas,
+                                     shocks=[dict(tipo="accion_sector",grupo="grupo sintético",shock="-.1")]))
+            def panel():
+                p.write_text(json.dumps(data))
+                return "\n".join(report.private_portfolio_lines(p))
+            text=panel()
+            self.assertIn("Pérdida firmada hipotética: +15.00 EUR",text)
+            self.assertIn("Sin efectivo: no se calcula pérdida sobre patrimonio total",text)
+            clas[ids[0]]["disponible_desde"]="2026-01-08"
+            self.assertIn("clasificación de grupos incompleta",panel())
