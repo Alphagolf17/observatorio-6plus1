@@ -214,6 +214,12 @@ class Entregas(unittest.TestCase):
 
 
 class ControlExterno(unittest.TestCase):
+    def test_nombre_literal_del_productor_en_el_filtro_de_github(self):
+        workflows = Path(__file__).parent / ".github/workflows"
+        origen = (workflows / "observatorio.yml").read_text().splitlines()[0].removeprefix("name: ")
+        filtro = origen.replace("+", r"\+")
+        self.assertIn(f"workflows: ['{filtro}']", (workflows / "entrega_diaria.yml").read_text())
+
     def test_solo_endpoint_privado_sin_redireccion_ni_datos(self):
         with patch.object(envio.http.client, "HTTPSConnection") as canal:
             self.assertFalse(envio.vigilar("", "entrega"))
