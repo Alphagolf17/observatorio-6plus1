@@ -260,6 +260,62 @@ def private_scenario_lines(data, expected, positions, session, cash_args):
     return lines
 
 
+def private_mwr_lines(path):
+    """Compara dos terminales documentados por el llamante, sin re-simular SPYL."""
+    from decimal import Decimal
+    from rentabilidad_mwr import Saldo, FlujoExterno, calcular_mwr
+    from benchmark_spyl_eur import SPYL, PRIMERA_SESION
+
+    def unique_keys(pairs):
+        out = {}
+        for k, v in pairs:
+            if k in out:
+                raise ValueError("Clave duplicada")
+            out[k] = v
+        return out
+
+    def decimal(x):
+        if not isinstance(x, str):
+            raise ValueError("Decimal como texto requerido")
+        return Decimal(x)
+
+    def saldo(row):
+        return Saldo(date.fromisoformat(row["fecha"]), decimal(row["total_eur"]),
+                     row["moneda"], row["verificado"])
+
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+    if data["convencion_fechas"] != "inicial_antes_terminal_despues":
+        raise ValueError("Convención contable no verificada")
+    start, end = saldo(data["inicio"]), saldo(data["fin_real"])
+    flows = tuple(FlujoExterno(date.fromisoformat(f["fecha"]), decimal(f["importe_eur"]),
+                               f["moneda"], f["conciliado"]) for f in data["flujos_externos"])
+    ref = data["referencia"]
+    if (ref["isin"] != SPYL or ref["moneda"] != "EUR"
+            or ref["tipo"] != "SPYL+efectivo" or start.fecha < PRIMERA_SESION
+            or date.fromisoformat(ref["fecha_inicio"]) != start.fecha
+            or date.fromisoformat(ref["fecha_fin"]) != end.fecha
+            or ref["mismos_flujos_y_saldo_inicial"] is not True
+            or ref["terminal_documentado"] is not True
+            or not isinstance(ref["metodo"], str) or not ref["metodo"].strip()
+            or "\n" in ref["metodo"] or "\r" in ref["metodo"]):
+        raise ValueError("Referencia hipotética no comparable")
+    hypothetical = Saldo(end.fecha, decimal(ref["terminal_eur"]), "EUR", True)
+    real = calcular_mwr(start, end, flows, libro_completo=data["libro_completo"])
+    passive = calcular_mwr(start, hypothetical, flows, libro_completo=data["libro_completo"])
+    return ["", "## MWR EUR · corte histórico privado (no valoración actual)",
+            f"Período contable {start.fecha} a {end.fecha} · {len(flows)} flujos externos "
+            f"en {len({f.fecha for f in flows})} fechas · neto "
+            f"{sum((f.importe for f in flows), Decimal(0)):.2f} EUR.",
+            f"Patrimonio real documental final: {end.total:.2f} EUR · XIRR anualizado {real:+.2%}.",
+            f"SPYL + efectivo hipotético final: {hypothetical.total:.2f} EUR · "
+            f"XIRR anualizado {passive:+.2%}.",
+            f"Diferencia real menos referencia: {(real-passive)*100:+.2f} pp.",
+            f"Método hipotético declarado por llamante: {ref['metodo']}.",
+            "Misma lista conciliada de flujos y saldo inicial para ambos XIRR ACT/365. "
+            "Terminal hipotético aportado, no re-simulado ni verificado de forma independiente. "
+            "No TWR, riesgo ajustado, fiscalidad ni rentabilidad actual."]
+
+
 def private_portfolio_lines(path):
     """Entrada local explícita, no se escribe ni consulta al proveedor."""
     from decimal import Decimal
@@ -605,6 +661,8 @@ def main():
                         help="añadir agenda Q4 de ASML/TSMC al consultar el archivo")
     parser.add_argument("--asml-evidence", type=Path,
                         help="evidencia IR local ASML (hasta 48 h), requiere --agenda-resultados")
+    parser.add_argument("--rentabilidad-eur", type=Path, metavar="JSON",
+                        help="MWR histórico privado local, solo --archivo y salida estándar")
     parser.add_argument("--cartera-eur", type=Path, metavar="JSON",
                         help="panel privado local EUR, solo --archivo y salida estándar")
     parser.add_argument("--internacional", action="store_true", help="añadir Seúl y París a la lectura del archivo")
@@ -624,6 +682,8 @@ def main():
         parser.error("Los paneles opcionales requieren --archivo --consultas")
     if args.cuentas_extranjeras and len(args.cuentas_extranjeras) > 2:
         parser.error("--cuentas-extranjeras acepta hasta dos JSON locales")
+    if args.rentabilidad_eur and not args.archivo:
+        parser.error("--rentabilidad-eur solo se admite con --archivo")
     if args.cartera_eur and not args.archivo:
         parser.error("--cartera-eur solo se admite con --archivo")
     if args.incidencia:
@@ -714,6 +774,11 @@ def main():
             lines.extend(private_portfolio_lines(args.cartera_eur))
         except (ValueError, KeyError, TypeError, ArithmeticError, OSError, AttributeError):
             lines.extend(["", "Cartera EUR local sin verificar; entrada incompatible o no disponible."])
+    if args.rentabilidad_eur:
+        try:
+            lines.extend(private_mwr_lines(args.rentabilidad_eur))
+        except (ValueError, KeyError, TypeError, ArithmeticError, OSError, AttributeError):
+            lines.extend(["", "MWR EUR local sin resultado; entradas incompatibles o no disponibles."])
     text = "\n".join(lines) + "\n"
     if args.archivo:
         print("**Lectura de archivo.** Las consultas opcionales corresponden al momento de lectura.\n")

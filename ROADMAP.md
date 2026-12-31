@@ -592,3 +592,14 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   equivale a vencido ni falso positivo; grupos no independientes.
   Sin copia anterior no acredita inmutabilidad, no mide eficacia ni
   recalcula retornos. Sin alterar escritor, ZIP, alertas ni --diario.
+
+- **Informe privado, MWR histórico opcional:** `--archivo --rentabilidad-eur JSON`
+  independiente de marcas indicativas de cartera. Esquema: inicio y fin_real
+  (fecha, total_eur texto decimal, moneda, verificado); flujos_externos
+  (fecha, importe_eur texto decimal con signo de cuenta, moneda, conciliado);
+  libro_completo y convencion_fechas=inicial_antes_terminal_despues.
+  Referencia tipo SPYL+efectivo: ISIN, moneda EUR, fecha_inicio/fecha_fin iguales,
+  terminal_eur texto decimal, metodo explícito, terminal_documentado y
+  mismos_flujos_y_saldo_inicial certificados. PR46 calcula ambos XIRR ACT/365;
+  no re-simula ni autentica el terminal hipotético; sin TWR o riesgo ajustado.
+  Abstención si falta identidad, conciliación o comparabilidad. Solo stdout privado.
