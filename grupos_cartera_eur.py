@@ -30,6 +30,14 @@ def exposicion_directa(esperados, posiciones, clasificaciones: Mapping[str, Clas
     """
     base = concentracion(esperados, posiciones, sesion=sesion, efectivo=efectivo,
                          efectivo_confirmado=efectivo_confirmado)
+    return agrupar_concentracion(base, clasificaciones, sesion=sesion)
+
+
+def agrupar_concentracion(base, clasificaciones: Mapping[str, Clasificacion], *, sesion):
+    """Agrupa la salida ya validada de concentracion; no admite marcas sin validar."""
+    if type(sesion) is not date or base["cobertura"]["sesion_objetivo"] != sesion.isoformat():
+        raise ValueError("Sesión de concentración incompatible")
+    esperados = base["cobertura"]["estado_por_isin"]
     etiquetas = {}
     detalle = {}
     for isin in esperados:

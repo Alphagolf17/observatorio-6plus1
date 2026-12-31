@@ -145,6 +145,54 @@ def earnings_agenda_lines(data):
     return lines
 
 
+def private_groups_lines(raw, base, session):
+    """Exposición directa sobre los pesos del panel ya calculados, sin revalorar."""
+    from grupos_cartera_eur import Clasificacion, TIPOS, agrupar_concentracion
+    expected = base["cobertura"]["estado_por_isin"]
+    mapping = {}
+    if isinstance(raw, dict):
+        for isin in expected:
+            if isin not in raw:
+                continue
+            try:
+                row = raw[isin]
+                c = Clasificacion(row["tipo"], row["grupo"], row["fuente"],
+                                  date.fromisoformat(row["disponible_desde"]),
+                                  row.get("nota_indirecta", ""))
+                if (c.tipo in TIPOS and isinstance(c.grupo, str) and c.grupo.strip()
+                        and isinstance(c.fuente, str) and c.fuente.strip()
+                        and isinstance(c.nota_indirecta, str)):
+                    mapping[isin] = c
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+    r = agrupar_concentracion(base, mapping, sesion=session)
+    cov = r["cobertura_marcas"]
+    labels = {"ausente":"ausente", "estimado":"estimado",
+              "confirmado_por_llamante":"confirmado por llamante"}
+    lines = ["", "### Exposición directa por actividad o mandato · local",
+             f"Clasificación documentada {r['clasificados']}/{r['esperados']} instrumentos "
+             f"· marcas {cov['marcas_presentes']}/{cov['marcas_esperadas']} "
+             f"· efectivo {labels[r['estado_efectivo']]}."]
+    if r["grupos"] is None:
+        lines.append("Sin porcentajes de exposición: marcas incompletas.")
+    else:
+        lines.append(f"Peso clasificado sobre invertido: {r['peso_clasificado_invertido']:.2%}.")
+        if r["peso_clasificado_total"] is not None:
+            lines.append(f"Peso clasificado sobre patrimonio total: {r['peso_clasificado_total']:.2%} "
+                         f"· caja separada {r['peso_efectivo']:.2%}.")
+        else:
+            lines.append("Sin efectivo: no se calcula el peso sobre patrimonio total.")
+        lines.extend(["", "| Tipo / grupo documentado | Posiciones | Peso invertido | Peso total |",
+                      "|---|---:|---:|---:|"])
+        for f in sorted(r["grupos"], key=lambda f: (-f["peso_invertido"], f["tipo"], f["grupo"])):
+            key = (f["tipo"] + " / " + f["grupo"]).replace("|", r"\|").replace("\n", " ").replace("\r", " ")
+            total = "—" if f["peso_total"] is None else f"{f['peso_total']:.2%}"
+            lines.append(f"| {key} | {f['posiciones']} | {f['peso_invertido']:.2%} | {total} |")
+    lines.append("Clasificaciones declaradas por llamante, no GICS; desconocidos conservados, "
+                 "sin look-through, sector económico del fondo, apalancamiento ni exposición indirecta.")
+    return lines
+
+
 def private_scenario_lines(data, expected, positions, session, cash_args):
     """Escenario explícito local; no genera shocks ni interpreta exposiciones."""
     from decimal import Decimal
@@ -327,6 +375,11 @@ def private_portfolio_lines(path):
             lines.append("Cortes de coste de pares comparables: " + ", ".join(fechas) + ".")
         lines.append("Igual cantidad no acredita vigencia del coste ante operaciones posteriores "
                      "no reportadas; no fiscalidad.")
+    if "clasificaciones" in data:
+        try:
+            lines.extend(private_groups_lines(data["clasificaciones"], r, session))
+        except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
+            lines.extend(["", "Exposición directa local sin verificar; entrada incompatible."])
     if "escenario" in data:
         try:
             lines.extend(private_scenario_lines(data["escenario"], expected, positions, session, cash_args))
