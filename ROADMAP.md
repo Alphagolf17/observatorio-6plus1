@@ -574,3 +574,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   Tres tests nuevos, siete focales incl. regresión. No confundir emisión
   con importe, flujo neto ni compras Fed; no se confirma ejecución.
   Complemento manual separado de TGA, no --diario, ZIP o workflow.
+
+- **Informe privado, P/L documental por posición:** cuando se aporta
+  `costes_fifo`, el panel muestra el desglose de PR89 por ISIN ascendente
+  (nominal, coste FIFO y latente firmado en EUR), con estado explícito
+  y rayas sin imputación para pares no comparables. Los totales conservan
+  abstención parcial y redondeo tras agregar. Solo stdout privado, no fiscalidad.
