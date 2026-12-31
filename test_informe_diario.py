@@ -328,6 +328,7 @@ class DailyTests(unittest.TestCase):
                 self.assertIn(item,text)
             self.assertNotIn("secret-name",text)
             self.assertNotIn(ids[0],text)
+            self.assertNotIn("Detalle por ISIN",text)
             data["posiciones"]=rows[:1]
             text=execute()
             self.assertIn("1/2 marcas",text)
@@ -380,12 +381,17 @@ class DailyTests(unittest.TestCase):
             self.assertIn("2/2 pares compatibles",text)
             self.assertIn("Coste restante: 130.00 EUR",text)
             self.assertIn("no realizado indicativo: +20.00 EUR",text)
+            self.assertIn("| XX0000000001 | 50.00 | 70.00 | -20.00 | comparable |",text)
+            self.assertIn("| XX0000000002 | 100.00 | 60.00 | +40.00 | comparable |",text)
+            self.assertLess(text.index("| XX0000000001 |"),text.index("| XX0000000002 |"))
             self.assertIn("Total indicativo con efectivo: 200.00 EUR",text)
             c[ids[1]]["cantidad_restante"]="2"
             text=run()
             self.assertIn("1/2 pares compatibles",text)
             self.assertIn("Sin P/L total",text)
             self.assertIn("Solo subconjunto comparable: coste 70.00 EUR",text)
+            self.assertIn("| XX0000000002 | — | — | — | cantidad_distinta |",text)
+            self.assertNotIn("| XX0000000002 | 100.00",text)
             self.assertIn("Total indicativo con efectivo: 200.00 EUR",text)
             c[ids[1]]["cantidad_restante"]="1"
             c[ids[1]]["instrumento"]="otro"
@@ -393,6 +399,12 @@ class DailyTests(unittest.TestCase):
             c[ids[1]]["instrumento"]=ids[1]
             c[ids[1]]["fecha_corte"]="2026-01-08"
             self.assertIn("1/2 pares compatibles",run())
+            data["posiciones"]=rows[:1]
+            text=run()
+            self.assertIn("| XX0000000002 | — | — | — | marca_no_valida (sin_marca) |",text)
+            self.assertIn("Sin P/L total de cartera",text)
+            self.assertNotIn("Total indicativo con efectivo:",text)
+
 
     def test_private_scenario_explicit_asset_complete_and_partial(self):
         import io

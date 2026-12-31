@@ -373,6 +373,20 @@ def private_portfolio_lines(path):
             if subtotal is not None:
                 lines.append(f"Solo subconjunto comparable: coste {subtotal['coste_eur']:.2f} EUR "
                              f"· no realizado indicativo {subtotal['no_realizado_eur']:+.2f} EUR.")
+        lines.extend(["", "Detalle por ISIN (orden ascendente; EUR, no rentabilidad):",
+                      "| ISIN | Valor nominal EUR | Coste FIFO EUR | Latente EUR | Estado |",
+                      "|---|---:|---:|---:|---|"])
+        for f in pnl["por_isin"]:
+            if f["estado"] == "comparable":
+                lines.append(f"| {f['isin']} | {f['valor_eur']:.2f} | {f['coste_eur']:.2f} | "
+                             f"{f['no_realizado_eur']:+.2f} | comparable |")
+            else:
+                status = f["estado"]
+                if status == "marca_no_valida":
+                    status += " (" + f["marca"] + ")"
+                lines.append(f"| {f['isin']} | — | — | — | {status} |")
+        lines.append("Importes redondeados por fila; agregados calculados antes de redondear. "
+                     "Una raya no representa cero.")
         fechas = sorted({f["fecha_corte_coste"] for f in pnl["por_isin"]
                          if f["estado"] == "comparable"})
         if fechas:
