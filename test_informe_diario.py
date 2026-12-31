@@ -552,3 +552,22 @@ class DailyTests(unittest.TestCase):
             self.assertNotIn("Cambio total invertido:",text)
             del data["corte_previo"]
             self.assertNotIn("Cambio de valoración",execute())
+
+    def test_cftc_archive_option_only_and_no_duplicate(self):
+        import io
+        for args in (["--archivo"],["--diario","--consultas"],["--incidencia","--consultas"]):
+            with patch("sys.argv",["informe_diario.py",*args,"--cftc"]),self.assertRaises(SystemExit):
+                report.main()
+        with patch("sys.argv",["informe_diario.py","--archivo","--consultas","--cftc"]), \
+             patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+             patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+             patch.object(report,"context",return_value=[]), \
+             patch.object(report.preapertura,"context",return_value=[]), \
+             patch.object(report.actividad_oficial,"context",return_value=[]), \
+             patch.object(report.opciones,"context",return_value=[]), \
+             patch.object(report.riesgo_ciber,"context",return_value=["ciber vigente"]), \
+             patch("cftc_btc_tff.context",return_value=["CFTC sin verificar"]) as cftc:
+            report.main()
+            self.assertIn("CFTC sin verificar",stdout.getvalue())
+            self.assertIn("ciber vigente",stdout.getvalue())
+            cftc.assert_called_once_with()

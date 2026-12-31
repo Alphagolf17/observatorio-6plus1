@@ -547,3 +547,17 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   y posiciones con el esquema del corte actual. Reutiliza el control final
   ya calculado y PR70; contribuciones firmadas de unidades iguales, sin
   total si pares incompletos y sin inferir flujos, caja ni rentabilidad.
+
+- **Posicionamiento CFTC BTC opcional en informe de archivo (31/12/2026):**
+  `python informe_diario.py --archivo --consultas --cftc`.
+  Reutiliza captura/validación de PR35, una consulta TFF Futures Only
+  CME Bitcoin estándar 133741; comparación de dos observaciones,
+  OI, neto y porcentaje OI, captura UTC y sin fecha/hora de publicación
+  inferida. Ausencia o ambigüedad no bloquea el informe.
+  Prueba CLI real contra fotografía 29/12 exacta, 31/12 08:04:24 UTC
+  (resto de consultas aisladas): 28/12 OI 16.404, neto −4.845
+  (−29,5355% OI), 21/12 OI 17.633, neto −5.273 (−29,9042%);
+  cambio +428 contratos/+0,3687 pp. Cotejo HTML oficial
+  https://www.cftc.gov/dea/futures/financial_lf.htm (posiciones y cambios).
+  Dos nuevos tests más regresión validación, no flujos ni señal,
+  no activa por defecto ni modifica --diario, ZIP, semáforo o workflow.
