@@ -580,3 +580,15 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   (nominal, coste FIFO y latente firmado en EUR), con estado explícito
   y rayas sin imputación para pares no comparables. Los totales conservan
   abstención parcial y redondeo tras agregar. Solo stdout privado, no fiscalidad.
+
+- **Seguimiento prospectivo opcional en informe de archivo (31/12/2026):**
+  `python informe_diario.py --archivo --seguimiento`, solo lectura sin consultas,
+  reutiliza auditoría v2 H=5. Periodo, registro UTC y cobertura por color;
+  exige última fotografía auditada idéntica a la del archivo (fecha y SHA256).
+  Si falta o no concuerda, abstención independiente. CLI sobre blobs de
+  main b1d7957: 27/10–30/12, 33 fotografías, 75 resultados v2 (5/10/20);
+  H5 29/33 (verde 4/8, amarillo 17/17, rojo 8/8), 29 ventanas distintas,
+  1 grupo solapado, cero repeticiones adicionales. Sin resultado no
+  equivale a vencido ni falso positivo; grupos no independientes.
+  Sin copia anterior no acredita inmutabilidad, no mide eficacia ni
+  recalcula retornos. Sin alterar escritor, ZIP, alertas ni --diario.

@@ -602,3 +602,57 @@ class DailyTests(unittest.TestCase):
             treasury.assert_called_once_with()
             self.assertIn("Tesoro sin verificar",stdout.getvalue())
             self.assertIn("ciber vigente",stdout.getvalue())
+
+    def test_followup_archive_v2_offline_and_default_unchanged(self):
+        import io
+        from registro_senales import closing_window, RESULTS_V2
+        from datetime import datetime
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            day = "2026-11-02"
+            stamp = "2026-11-03T22:00:00+00:00"
+            old = {**self.signal, "signal_date": day, "recorded_at_utc": stamp,
+                   "risk_assessment": {"traffic_light": "rojo"}}
+            signal = {**self.signal, "recorded_at_utc": SESSION+"T22:00:00+00:00"}
+            (root / f"senal_{day}.json").write_text(json.dumps(old))
+            (root / f"senal_{SESSION}.json").write_text(json.dumps(signal))
+            dates = closing_window(datetime.fromisoformat(stamp), 5)
+            (root / RESULTS_V2).write_text(json.dumps({f"{day}_5": {
+                "signal_date": day, "recorded_at_utc": stamp, "evaluation_version": 2,
+                "entry_date": dates[0], "evaluation_date": dates[-1], "horizon_sessions": 5}}))
+            def execute(*extra):
+                with patch("sys.argv",["informe_diario.py","--archivo",*extra]), \
+                     patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                     patch.object(report,"SIGNALS",root), \
+                     patch.object(report,"archived",side_effect=[(self.multi,signal),(None,None)]), \
+                     patch.object(report,"context",side_effect=AssertionError("no network")), \
+                     patch.object(report.preapertura,"context",side_effect=AssertionError("no network")):
+                    report.main()
+                return stdout.getvalue()
+            result = execute("--seguimiento")
+            self.assertIn("2 fotografías / 1 resultados v2",result)
+            self.assertIn("| rojo | 1 | 1 | 0 |",result)
+            self.assertIn("| amarillo | 1 | 0 | 1 |",result)
+            self.assertIn("Ventanas distintas: 1",result)
+            self.assertIn("sin resultado no implica que haya vencido",result)
+            self.assertIn("sin copia anterior no acredita inmutabilidad",result)
+            self.assertNotIn("Seguimiento prospectivo",execute())
+            # Mismo día pero contenido discordante con el informe.
+            changed = {**signal, "recorded_at_utc": SESSION+"T23:00:00+00:00"}
+            (root / f"senal_{SESSION}.json").write_text(json.dumps(changed))
+            self.assertIn("Seguimiento prospectivo sin verificar",execute("--seguimiento"))
+            (root / f"senal_{SESSION}.json").write_text(json.dumps(signal))
+            (root / "senal_2026-12-31.json").write_text(json.dumps(
+                {**signal,"signal_date":"2026-12-31","recorded_at_utc":"2026-12-31T23:00:00Z"}))
+            result = execute("--seguimiento")
+            self.assertIn("Seguimiento prospectivo sin verificar",result)
+            self.assertIn("Semáforo **amarillo**",result)
+            (root / "senal_2026-12-31.json").unlink()
+            (root / RESULTS_V2).write_text("invalido")
+            self.assertIn("Seguimiento prospectivo sin verificar",execute("--seguimiento"))
+
+    def test_followup_forbidden_in_production_modes(self):
+        for mode in ("--diario","--incidencia"):
+            with patch("sys.argv",["informe_diario.py",mode,"--seguimiento"]), \
+                 self.assertRaises(SystemExit):
+                report.main()
