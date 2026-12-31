@@ -656,3 +656,57 @@ class DailyTests(unittest.TestCase):
             with patch("sys.argv",["informe_diario.py",mode,"--seguimiento"]), \
                  self.assertRaises(SystemExit):
                 report.main()
+
+    def test_private_mwr_cli_comparison_and_failure(self):
+        import io
+        from rentabilidad_mwr import calcular_mwr
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)/"secret-name.json"
+            data = dict(convencion_fechas="inicial_antes_terminal_despues",
+                        libro_completo=True,
+                        inicio=dict(fecha="2025-01-01",total_eur="0",moneda="EUR",verificado=True),
+                        fin_real=dict(fecha="2026-01-01",total_eur="110",moneda="EUR",verificado=True),
+                        flujos_externos=[dict(fecha="2025-01-01",importe_eur="100",moneda="EUR",conciliado=True)],
+                        referencia=dict(isin="IE000XZSV718",moneda="EUR",tipo="SPYL+efectivo",
+                                        fecha_inicio="2025-01-01",fecha_fin="2026-01-01",
+                                        terminal_eur="115",metodo="escenario sintético",
+                                        mismos_flujos_y_saldo_inicial=True,terminal_documentado=True))
+            def execute():
+                p.write_text(json.dumps(data))
+                with patch("sys.argv",["informe_diario.py","--archivo","--rentabilidad-eur",str(p)]), \
+                     patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                     patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                     patch("rentabilidad_mwr.calcular_mwr",wraps=calcular_mwr) as spy:
+                    report.main()
+                    return stdout.getvalue(),spy.call_args_list
+            text,calls=execute()
+            self.assertEqual(len(calls),2)
+            self.assertIs(calls[0].args[2],calls[1].args[2])
+            self.assertIn("XIRR anualizado +10.00%",text)
+            self.assertIn("XIRR anualizado +15.00%",text)
+            self.assertIn("Diferencia real menos referencia: -5.00 pp",text)
+            self.assertIn("no valoración actual",text)
+            self.assertIn("Terminal hipotético aportado",text)
+            self.assertNotIn("secret-name",text)
+            data["referencia"]["fecha_fin"]="2026-01-02"
+            text,calls=execute()
+            self.assertEqual(calls,[])
+            self.assertIn("MWR EUR local sin resultado",text)
+            self.assertNotIn("XIRR anualizado",text)
+            data["referencia"]["fecha_fin"]="2026-01-01"
+            data["flujos_externos"][0]["conciliado"]=False
+            text,calls=execute()
+            self.assertIn("MWR EUR local sin resultado",text)
+            self.assertNotIn("secret-name",text)
+            self.assertNotIn("XIRR anualizado",text)
+
+    def test_private_mwr_only_archive_and_no_default(self):
+        for mode in ("--diario","--incidencia"):
+            with patch("sys.argv",["informe_diario.py",mode,"--rentabilidad-eur","fake.json"]), \
+                 self.assertRaises(SystemExit):
+                report.main()
+        with patch("sys.argv",["informe_diario.py","--archivo"]), \
+             patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+             patch.object(report,"private_mwr_lines") as panel:
+            report.main()
+            panel.assert_not_called()
