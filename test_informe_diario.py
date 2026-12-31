@@ -571,3 +571,22 @@ class DailyTests(unittest.TestCase):
             self.assertIn("CFTC sin verificar",stdout.getvalue())
             self.assertIn("ciber vigente",stdout.getvalue())
             cftc.assert_called_once_with()
+
+    def test_treasury_only_archive_consultas_and_independent_failure(self):
+        import io
+        for args in (["--archivo"],["--diario","--consultas"],["--incidencia","--consultas"]):
+            with patch("sys.argv",["informe_diario.py",*args,"--subastas-tesoro"]),self.assertRaises(SystemExit):
+                report.main()
+        with patch("sys.argv",["informe_diario.py","--archivo","--consultas","--subastas-tesoro"]), \
+             patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+             patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+             patch.object(report,"context",return_value=[]), \
+             patch.object(report.preapertura,"context",return_value=[]), \
+             patch.object(report.actividad_oficial,"context",return_value=[]), \
+             patch.object(report.opciones,"context",return_value=[]), \
+             patch.object(report.riesgo_ciber,"context",return_value=["ciber vigente"]), \
+             patch("calendario_tesoro.context",return_value=["Tesoro sin verificar"]) as treasury:
+            report.main()
+            treasury.assert_called_once_with()
+            self.assertIn("Tesoro sin verificar",stdout.getvalue())
+            self.assertIn("ciber vigente",stdout.getvalue())

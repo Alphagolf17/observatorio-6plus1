@@ -561,3 +561,16 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   https://www.cftc.gov/dea/futures/financial_lf.htm (posiciones y cambios).
   Dos nuevos tests más regresión validación, no flujos ni señal,
   no activa por defecto ni modifica --diario, ZIP, semáforo o workflow.
+
+- **Agenda de subastas Tesoro opcional en informe de archivo (31/12/2026):**
+  `python informe_diario.py --archivo --consultas --subastas-tesoro`
+  reutiliza PR62, una agenda (dos consultas oficiales acotadas) a 7 días.
+  Fecha ET, estado anunciado/tentativo y PDF o foto semanal; hora UTC
+  y Madrid solo para cierre competitivo acreditado. Captura UTC,
+  cobertura parcial y ausencia sin bloquear el resto. CLI real
+  31/12 11:03:50 UTC contra archivo 29/12 exacto, resto consultas
+  aisladas: 2/2 fuentes, 18 eventos; 4/8 semanas anunciadas con cierre
+  competitivo 31/12 15:00 UTC / 16:00 Madrid y emisión 05/01 sin hora.
+  Tres tests nuevos, siete focales incl. regresión. No confundir emisión
+  con importe, flujo neto ni compras Fed; no se confirma ejecución.
+  Complemento manual separado de TGA, no --diario, ZIP o workflow.

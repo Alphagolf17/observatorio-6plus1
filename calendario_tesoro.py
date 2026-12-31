@@ -121,14 +121,67 @@ def agenda_tesoro(now, days, *, loader=fetch):
     }
 
 
+def capture_agenda(days=7):
+    result = agenda_tesoro(datetime.now(timezone.utc), days)
+    result["capturado_utc"] = datetime.now(timezone.utc).isoformat()
+    return result
+
+
+def markdown(data):
+    coverage = sum(s["estado"] == "consultada" for s in data["fuentes"].values())
+    lines = ["", "## Subastas del Tesoro EE. UU. · consulta aparte de TGA", "",
+             f"{coverage}/2 fuentes · captura UTC {data['capturado_utc']} · "
+             f"fechas Nueva York (ET) {data['desde_fecha_nueva_york']} a "
+             f"{data['hasta_fecha_exclusiva']} (exclusiva)."]
+    if not coverage:
+        return lines + ["Sin verificar: ambas fuentes no disponibles."]
+    if coverage < 2:
+        lines.append("Cobertura parcial; una ausencia no prueba que no exista un evento.")
+    labels = {"anuncio":"Anuncio", "cierre_subasta_competitiva":"Cierre competitivo",
+              "emision_liquidacion":"Emisión/liquidación"}
+    if data["eventos"]:
+        lines += ["", "| Fecha ET | Evento | Valor USD / CUSIP | Estado | Hora UTC / Madrid | Fuente |",
+                  "|---|---|---|---|---|---|"]
+    for row in data["eventos"]:
+        hour = "—"
+        if row["hora_programada_utc"] is not None:
+            stamp = datetime.fromisoformat(row["hora_programada_utc"])
+            if stamp.utcoffset() != timedelta(0) or row["tipo"] != "cierre_subasta_competitiva":
+                raise ValueError("Hora incoherente")
+            hour = stamp.strftime("%H:%M") + " / " + stamp.astimezone(
+                ZoneInfo("Europe/Madrid")).strftime("%d/%m %H:%M")
+        if row["estado"] == "anunciado":
+            state, source = "Anunciado", f"[PDF oficial]({row['anuncio_oficial']})"
+        elif row["estado"] == "programado_no_confirmado":
+            state, source = "Tentativo", f"[Calendario {row['fecha_registro_calendario']}]({BASE+SCHEDULE})"
+        else:
+            raise ValueError("Estado no reconocido")
+        # No insertar HTML o enlaces desde el texto libre del valor.
+        value = re.sub(r"[^\w .()/+-]", " ", row["valor"]).strip()
+        lines.append(f"| {row['fecha_nueva_york']} | {labels[row['tipo']]} | "
+                     f"{value} / {row['cusip']} | {state} | {hour} | {source} |")
+    if not data["eventos"]:
+        lines.append("Sin eventos reconocidos en esta consulta; no acredita calendario completo.")
+    lines += ["", "Fechas previstas o anunciadas, no ejecución confirmada. — = hora no acreditada. "
+              "Liquidaciones no son flujos netos, importes de emisión ni compras de la Fed."]
+    return lines
+
+
+def context():
+    try:
+        return markdown(capture_agenda())
+    except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+        return ["", "## Subastas del Tesoro EE. UU. · consulta aparte de TGA", "",
+                "Sin verificar: agenda no disponible o incoherente."]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dias", type=int, default=7)
     args = parser.parse_args()
     if not 1 <= args.dias <= 14:
         parser.error("--dias debe estar entre 1 y 14")
-    result = agenda_tesoro(datetime.now(timezone.utc), args.dias)
-    result["capturado_utc"] = datetime.now(timezone.utc).isoformat()
+    result = capture_agenda(args.dias)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return int(result["estado"] == "sin_fuentes")
 
