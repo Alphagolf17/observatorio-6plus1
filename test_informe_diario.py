@@ -449,3 +449,60 @@ class DailyTests(unittest.TestCase):
             self.assertIn("Sin efectivo: no se calcula pérdida sobre patrimonio total",text)
             clas[ids[0]]["disponible_desde"]="2026-01-08"
             self.assertIn("clasificación de grupos incompleta",panel())
+
+    def test_private_groups_cli_reuses_base_and_unknown(self):
+        import io
+        from concentracion_cartera_eur import concentracion as original
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"secret-groups.json"
+            ids=["XX0000000001","XX0000000002"]
+            rows=[dict(isin=i,mic="XETR",moneda="EUR",sesion="2026-01-07",
+                       tipo="cierre",cantidad="1",precio=q) for i,q in zip(ids,["50","100"])]
+            c={ids[0]:dict(tipo="accion_sector",grupo="grupo sintético",fuente="fixture",
+                           disponible_desde="2026-01-06"),
+               ids[1]:dict(tipo="fondo_mandato",grupo="fondo sintético",fuente="fixture",
+                           disponible_desde="2026-01-08")}
+            data=dict(sesion="2026-01-07",esperados=dict.fromkeys(ids,"XETR"),posiciones=rows,
+                      efectivo=dict(importe="50",moneda="EUR",sesion="2026-01-07",confirmado=False),
+                      clasificaciones=c)
+            def execute():
+                p.write_text(json.dumps(data))
+                with patch("sys.argv",["informe_diario.py","--archivo","--cartera-eur",str(p)]), \
+                     patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                     patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                     patch("concentracion_cartera_eur.concentracion",wraps=original) as spy, \
+                     patch("grupos_cartera_eur.concentracion") as direct:
+                    report.main()
+                    self.assertEqual(spy.call_count,1)
+                    direct.assert_not_called()
+                return stdout.getvalue()
+            text=execute()
+            for item in ("Clasificación documentada 1/2", "Peso clasificado sobre invertido: 33.33%",
+                         "patrimonio total: 25.00%", "caja separada 25.00%",
+                         "desconocido / no_clasificado | 1 | 66.67% | 50.00%",
+                         "no GICS"):
+                self.assertIn(item,text)
+            self.assertNotIn("secret-groups",text)
+            self.assertNotIn(ids[0],text)
+            c[ids[1]]["disponible_desde"]="2026-01-06"
+            self.assertIn("Clasificación documentada 2/2",execute())
+            data["posiciones"]=rows[:1]
+            text=execute()
+            self.assertIn("Sin porcentajes de exposición: marcas incompletas",text)
+            self.assertNotIn("Peso clasificado sobre invertido",text)
+            self.assertNotIn("Tipo / grupo documentado",text)
+
+    def test_private_groups_no_cash_or_malformed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"local-group.json"
+            i="XX0000000001"
+            data=dict(sesion="2026-01-07",esperados={i:"XETR"},
+                 posiciones=[dict(isin=i,mic="XETR",moneda="EUR",sesion="2026-01-07",
+                                  tipo="cierre",cantidad="1",precio="10")],
+                 clasificaciones={i:dict(tipo="accion_sector",grupo="private-error-value")})
+            p.write_text(json.dumps(data))
+            text="\n".join(report.private_portfolio_lines(p))
+            self.assertIn("Clasificación documentada 0/1",text)
+            self.assertIn("desconocido / no_clasificado | 1 | 100.00% | —",text)
+            self.assertIn("Sin efectivo: no se calcula el peso sobre patrimonio total",text)
+            self.assertNotIn("private-error-value",text)

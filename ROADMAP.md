@@ -534,3 +534,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   Reutiliza PR57/64; requiere cobertura y shocks íntegros, cero explícito,
   caja fija, pérdidas/compensaciones firmadas y detalle solo stdout privado.
   Hipótesis elegida, no señal, probabilidad, FX ni exposición indirecta.
+
+- **Informe privado, grupos directos opcionales:** JSON de `--cartera-eur`
+  admite `clasificaciones` por ISIN con tipo, grupo, fuente y disponible_desde
+  ISO (nota_indirecta opcional cualitativa). Reutiliza agrupación PR51 sobre
+  concentración ya validada, sin revalorar. Desconocidos/futuros separados,
+  peso sobre invertido y total con caja aparte, sin porcentajes si marcas
+  incompletas. No GICS ni look-through; sólo stdout privado.
