@@ -7,7 +7,8 @@ import unittest
 from pathlib import Path
 from datetime import datetime, timezone
 
-from cftc_btc_tff import CODE, DATE, KEYS, report
+from cftc_btc_tff import CODE, DATE, KEYS, report, context, markdown
+from unittest.mock import patch
 
 NOW = datetime(2026, 12, 19, tzinfo=timezone.utc)
 # Valores contrastados con los dos informes HTML de CFTC.
@@ -39,6 +40,22 @@ class TestCFTC(unittest.TestCase):
                 data[0][key] = value
                 with self.assertRaises(ValueError):
                     report(data, NOW)
+
+    def test_context_two_observations_and_absence(self):
+        data = {**report(ROWS,NOW),"capture_mode":"live_api"}
+        with patch("cftc_btc_tff.fetch_report",return_value=data) as fetch:
+            text = "\n".join(context())
+        fetch.assert_called_once_with()
+        for fragment in ("2026-12-16", "2026-12-14", "-2942", "-2689", "-14.2339",
+                         "-253 contratos", "no flujos", "publicación no acreditadas"):
+            self.assertIn(fragment,text)
+        with patch("cftc_btc_tff.fetch_report",side_effect=ValueError("detalle interno")):
+            text = "\n".join(context())
+            self.assertIn("Sin verificar",text)
+            self.assertNotIn("detalle interno",text)
+        with self.assertRaises(ValueError):
+            markdown({**data,"capture_mode":"local_replay"})
+
 
 if __name__ == "__main__":
     unittest.main()

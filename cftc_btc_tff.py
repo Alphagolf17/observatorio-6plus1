@@ -52,6 +52,41 @@ def report(rows, captured_at):
             "interpretation": "Posiciones en futuros; no flujos ni señal."}
 
 
+def fetch_report():
+    """Una consulta pública, misma validación que CLI."""
+    with urlopen(URL, timeout=15) as response:
+        payload = json.load(response)
+    return {**report(payload, datetime.now(timezone.utc)), "capture_mode": "live_api"}
+
+
+def markdown(data):
+    if data["capture_mode"] != "live_api" or not data["captured_at_utc"]:
+        raise ValueError("Se requiere captura directa fechada")
+    recent, prior = data["observations"]
+    delta = recent["net_contracts"] - prior["net_contracts"]
+    delta_pct = 100 * (recent["net_contracts"]/recent["open_interest_contracts"]
+                       - prior["net_contracts"]/prior["open_interest_contracts"])
+    lines = ["", "## Posicionamiento CFTC BTC · consulta aparte del cierre", "",
+             f"TFF Futures Only · CME Bitcoin estándar {CODE} · captura UTC {data['captured_at_utc']}.",
+             "", "| Fecha de posiciones | Interés abierto | Neto fondos apalancados | Neto / OI % |",
+             "|---|---:|---:|---:|"]
+    for row in (recent,prior):
+        lines.append(f"| {row['position_date']} | {row['open_interest_contracts']} | "
+                     f"{row['net_contracts']:+d} | {row['net_pct_open_interest']:+.4f} |")
+    lines += ["", f"Cambio entre las dos observaciones: {delta:+d} contratos; {delta_pct:+.4f} pp de OI.",
+              f"[Fuente CFTC]({DATASET}) · fecha/hora de publicación no acreditadas. "
+              "Posiciones en futuros, no flujos de capital ni señal; no incluye microcontratos u opciones."]
+    return lines
+
+
+def context():
+    try:
+        return markdown(fetch_report())
+    except (OSError, ValueError, TypeError, KeyError, ArithmeticError):
+        return ["", "## Posicionamiento CFTC BTC · consulta aparte del cierre", "",
+                "Sin verificar: faltan dos observaciones inequívocas del contrato estándar."]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, help="JSON local CFTC para reproducción offline")
@@ -60,9 +95,9 @@ def main():
         if args.input:
             payload = json.loads(args.input.read_bytes())
         else:
-            with urlopen(URL, timeout=15) as response:
-                payload = json.load(response)
-        result = report(payload, datetime.now(timezone.utc))
+            result = fetch_report()
+        if args.input:
+            result = report(payload, datetime.now(timezone.utc))
     except (OSError, ValueError, TypeError, KeyError) as exc:
         parser.exit(1, f"Datos CFTC no disponibles o inválidos: {exc}\n")
     result["capture_mode"] = "local_replay" if args.input else "live_api"
