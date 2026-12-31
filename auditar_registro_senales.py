@@ -154,8 +154,12 @@ def auditar(path, *, anterior=None, horizonte=None, version=None):
         for key, row in old_outcomes.items():
             if key not in outcomes or json.dumps(outcomes[key], sort_keys=True) != json.dumps(row, sort_keys=True):
                 errors.append(f"{key}: resultado anterior modificado o ausente")
+    latest = max(photos) if photos else None
     return {
         "ok": not errors,
+        "primera_fotografia": min(photos) if photos and not errors else None,
+        "ultima_fotografia": ({"fecha": latest, "registro_utc": photos[latest][0].isoformat(),
+                               "sha256": photos[latest][1]} if latest and not errors else None),
         "version": version,
         "fotografias": len(photos),
         "resultados": len(outcomes),

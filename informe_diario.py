@@ -517,6 +517,44 @@ def report(multi, signal, previous=None, evaluation=None):
     return lines
 
 
+def seguimiento_lines(multi, signal):
+    """Cobertura v2 archivada, no evaluación de eficacia ni inmutabilidad histórica."""
+    import hashlib
+    from auditar_registro_senales import auditar
+
+    lines = ["", "## Seguimiento prospectivo del registro local · 5 sesiones", ""]
+    try:
+        audit = auditar(SIGNALS, horizonte=5, version=2)
+        latest = audit["ultima_fotografia"]
+        session = multi["reference_close_date"]
+        if not audit["ok"] or latest["fecha"] != session or signal["signal_date"] != session:
+            raise ValueError("Registro no concordante")
+        raw = (SIGNALS / f"senal_{session}.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != latest["sha256"] or json.loads(raw) != signal:
+            raise ValueError("Fotografía no concordante")
+        coverage = audit["cobertura_semaforo"]
+        lines += [f"Fotografías {audit['primera_fotografia']} a {session} · última registrada UTC "
+                  f"{latest['registro_utc']} · {audit['fotografias']} fotografías / "
+                  f"{audit['resultados']} resultados v2 (5, 10 y 20 sesiones).",
+                  "", "| Color | Fotografías | Con resultado a 5 | Sin resultado a 5 |",
+                  "|---|---:|---:|---:|"]
+        for color in ("verde", "amarillo", "rojo", "sin_datos", "no_clasificado"):
+            row = coverage["por_color"].get(color, {})
+            lines.append(f"| {color} | {row.get('fotografias', 0)} | "
+                         f"{row.get('con_resultado', 0)} | {row.get('sin_resultado', 0)} |")
+        lines += ["", f"Ventanas distintas: {coverage['ventanas_distintas']} · "
+                  f"resultados adicionales en ventanas repetidas: "
+                  f"{coverage['resultados_en_ventana_repetida_adicionales']} · "
+                  f"grupos de ventanas solapadas: {coverage['grupos_de_ventanas_solapadas']}.",
+                  coverage["alcance"],
+                  "Auditoría de vínculo y fechas local; sin copia anterior no acredita inmutabilidad. "
+                  "No recalcula retornos ni prueba ejecución o señal."]
+    except (ValueError, KeyError, TypeError, OSError, AttributeError):
+        return ["", "Seguimiento prospectivo sin verificar: registro ausente, incoherente "
+                    "o no concordante con la última fotografía completa."]
+    return lines
+
+
 def archived(before=None):
     for path in sorted(HISTORY.glob("clasificacion_????-??-??.json"), reverse=True):
         day = path.stem[-10:]
@@ -574,7 +612,10 @@ def main():
                         help="añadir un lote de sectores o industrias al consultar el archivo")
     parser.add_argument("--cftc", action="store_true", help="añadir posicionamiento BTC CFTC al consultar archivo")
     parser.add_argument("--subastas-tesoro", action="store_true", help="añadir agenda de emisiones del Tesoro al archivo")
+    parser.add_argument("--seguimiento", action="store_true", help="auditar cobertura prospectiva local del archivo")
     args = parser.parse_args()
+    if args.seguimiento and not args.archivo:
+        parser.error("--seguimiento solo se admite con --archivo")
     if args.cuentas and not args.empresas:
         parser.error("--cuentas requiere --empresas")
     if args.asml_evidence and not args.agenda_resultados:
@@ -600,6 +641,8 @@ def main():
         evaluation = read(OUT / "registro_senales_resumen.json")
     _, previous = archived(before=multi["reference_close_date"])
     lines = report(multi, signal, previous, evaluation)
+    if args.seguimiento:
+        lines.extend(seguimiento_lines(multi, signal))
     if args.consultas:
         with ThreadPoolExecutor(max_workers=4) as pool:
             if args.empresas or args.internacional or args.sectores:
