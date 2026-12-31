@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from unittest import TestCase
 
-from calendario_tesoro import agenda_tesoro, SCHEDULE, ANNOUNCED
+from calendario_tesoro import agenda_tesoro, SCHEDULE, ANNOUNCED, markdown, context
+from unittest.mock import patch
 
 NOW = datetime(2026, 12, 27, 16, tzinfo=timezone.utc)
 COMMON = dict(cusip="912797WM5", security_type="Bill", announcemt_date="2026-12-29",
@@ -48,3 +49,33 @@ class TreasuryTest(TestCase):
         self.assertEqual(r["estado"], "fuentes_consultadas")
         self.assertEqual(len(r["eventos"]), 3)
         self.assertTrue(all(x["fecha_registro_calendario"] == "2026-12-24" for x in r["eventos"]))
+
+    def test_context_announced_and_partial_without_inventing_hours(self):
+        r = agenda_tesoro(NOW,14,loader=lambda e,d:[TENTATIVE] if e==SCHEDULE else [ANN])
+        r["capturado_utc"]=NOW.isoformat()
+        with patch("calendario_tesoro.capture_agenda",return_value=r) as capture:
+            text="\n".join(context())
+        capture.assert_called_once_with()
+        for fragment in ("2/2 fuentes", "18:00 / 30/12 19:00", "PDF oficial",
+                         "Emisión/liquidación", "no son flujos netos"):
+            self.assertIn(fragment,text)
+        def fail_announcement(e,d):
+            if e==ANNOUNCED:
+                raise TimeoutError()
+            return [TENTATIVE]
+        partial=agenda_tesoro(NOW,7,loader=fail_announcement)
+        partial["capturado_utc"]=NOW.isoformat()
+        self.assertIn("1/2 fuentes","\n".join(markdown(partial)))
+        self.assertIn("Tentativo","\n".join(markdown(partial)))
+        self.assertNotIn("18:00","\n".join(markdown(partial)))
+
+    def test_no_sources_and_unexpected_failure_are_safe(self):
+        def fail(e,d):
+            raise OSError()
+        r=agenda_tesoro(NOW,7,loader=fail)
+        r["capturado_utc"]=NOW.isoformat()
+        self.assertIn("0/2 fuentes","\n".join(markdown(r)))
+        with patch("calendario_tesoro.capture_agenda",side_effect=ValueError("privado")):
+            text="\n".join(context())
+            self.assertIn("Sin verificar",text)
+            self.assertNotIn("privado",text)

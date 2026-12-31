@@ -559,12 +559,13 @@ def main():
     parser.add_argument("--sectores", nargs="?", const="sectors", choices=("sectors", "industries"),
                         help="añadir un lote de sectores o industrias al consultar el archivo")
     parser.add_argument("--cftc", action="store_true", help="añadir posicionamiento BTC CFTC al consultar archivo")
+    parser.add_argument("--subastas-tesoro", action="store_true", help="añadir agenda de emisiones del Tesoro al archivo")
     args = parser.parse_args()
     if args.cuentas and not args.empresas:
         parser.error("--cuentas requiere --empresas")
     if args.asml_evidence and not args.agenda_resultados:
         parser.error("--asml-evidence requiere --agenda-resultados")
-    if (args.empresas or args.internacional or args.sectores or args.cuentas_extranjeras or args.agenda_resultados or args.cftc) and not (args.archivo and args.consultas):
+    if (args.empresas or args.internacional or args.sectores or args.cuentas_extranjeras or args.agenda_resultados or args.cftc or args.subastas_tesoro) and not (args.archivo and args.consultas):
         parser.error("Los paneles opcionales requieren --archivo --consultas")
     if args.cuentas_extranjeras and len(args.cuentas_extranjeras) > 2:
         parser.error("--cuentas-extranjeras acepta hasta dos JSON locales")
@@ -607,6 +608,9 @@ def main():
             if args.cftc:
                 import cftc_btc_tff
                 cftc = pool.submit(cftc_btc_tff.context)
+            if args.subastas_tesoro:
+                import calendario_tesoro
+                treasury = pool.submit(calendario_tesoro.context)
             intraday = pool.submit(preapertura.context)
             derivatives = pool.submit(opciones.context, multi["reference_close_date"])
             activity = pool.submit(actividad_oficial.context)
@@ -643,6 +647,8 @@ def main():
                     lines.extend(["", "Agenda de resultados ASML/TSMC sin verificar (0/2)."])
             if args.cftc:
                 lines.extend(cftc.result())
+            if args.subastas_tesoro:
+                lines.extend(treasury.result())
         if args.cuentas_extranjeras:
             lines.extend(foreign_accounts_lines(args.cuentas_extranjeras, multi["reference_close_date"]))
         lines.extend(["", *riesgo_ciber.context(multi["reference_close_date"])])
