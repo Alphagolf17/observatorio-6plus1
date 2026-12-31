@@ -284,17 +284,21 @@ def private_portfolio_lines(path):
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
     session = date.fromisoformat(data["sesion"])
     expected = data["esperados"]
-    positions, stamps = [], {}
-    for row in data["posiciones"]:
-        mark = MarcaEUR(row["isin"], row["mic"], row["moneda"],
-                        date.fromisoformat(row["sesion"]), row["tipo"])
-        positions.append(PosicionEUR(mark, decimal(row["cantidad"]), decimal(row["precio"])))
-        stamp = row.get("instante")
-        if stamp is not None:
-            timestamp = datetime.fromisoformat(stamp)
-            if timestamp.utcoffset() is None or timestamp.date() != mark.sesion:
-                raise ValueError("Instante de marca sin zona o fecha incompatible")
-            stamps[mark.isin] = timestamp.astimezone(ZoneInfo("Europe/Madrid"))
+    def parse_positions(rows):
+        positions, stamps = [], {}
+        for row in rows:
+            mark = MarcaEUR(row["isin"], row["mic"], row["moneda"],
+                            date.fromisoformat(row["sesion"]), row["tipo"])
+            positions.append(PosicionEUR(mark, decimal(row["cantidad"]), decimal(row["precio"])))
+            stamp = row.get("instante")
+            if stamp is not None:
+                timestamp = datetime.fromisoformat(stamp)
+                if timestamp.utcoffset() is None or timestamp.date() != mark.sesion:
+                    raise ValueError("Instante de marca sin zona o fecha incompatible")
+                stamps[mark.isin] = timestamp.astimezone(ZoneInfo("Europe/Madrid"))
+        return positions, stamps
+
+    positions, stamps = parse_positions(data["posiciones"])
     cash = data.get("efectivo")
     if cash is not None and (cash["moneda"] != "EUR" or date.fromisoformat(cash["sesion"]) != session
                              or type(cash["confirmado"]) is not bool):
@@ -385,6 +389,34 @@ def private_portfolio_lines(path):
             lines.extend(private_scenario_lines(data["escenario"], expected, positions, session, cash_args))
         except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
             lines.extend(["", "Escenario estático local sin resultado; entrada incompatible."])
+    if "corte_previo" in data:
+        try:
+            from cambio_valoracion_eur import _atribuir_con_fin_validado
+            prev = data["corte_previo"]
+            prior_session = date.fromisoformat(prev["sesion"])
+            if prev["esperados"] != expected:
+                raise ValueError("Universo de comparación distinto")
+            prior_positions, _ = parse_positions(prev["posiciones"])
+            change = _atribuir_con_fin_validado(
+                expected, prior_positions, positions, sesion_inicio=prior_session,
+                sesion_fin=session, cobertura_fin=control)
+            lines.extend(["", f"## Cambio de valoración indicativo · {prior_session} a {session}",
+                          f"{change['pares_comparables']}/{change['pares_esperados']} pares compatibles."])
+            total = change["cambio_total_invertido_eur"]
+            subtotal = change["cambio_subconjunto_comparable_eur"]
+            if total is not None:
+                lines.append(f"Cambio total invertido: {total:+.2f} EUR.")
+            else:
+                lines.append("Sin cambio total invertido por pares incompletos.")
+                if subtotal is not None:
+                    lines.append(f"Solo subconjunto comparable: {subtotal:+.2f} EUR.")
+            for f in change["contribuciones"]:
+                value = f["cambio_eur"]
+                label = (f"{value:+.2f} EUR" if value is not None else f["estado"])
+                lines.append(f"- {f['isin']}: {label}.")
+            lines.append(change["alcance"])
+        except (ValueError, KeyError, TypeError, ArithmeticError, AttributeError):
+            lines.extend(["", "Cambio de valoración local sin resultado; entrada incompatible."])
     lines.append("Marcas y saldo declarados por llamante; no verifica bróker, simultaneidad, "
                  "flujos, rentabilidad, TWR/MWR, ni exposición indirecta.")
     return lines

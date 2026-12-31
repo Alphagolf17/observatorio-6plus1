@@ -506,3 +506,49 @@ class DailyTests(unittest.TestCase):
             self.assertIn("desconocido / no_clasificado | 1 | 100.00% | —",text)
             self.assertIn("Sin efectivo: no se calcula el peso sobre patrimonio total",text)
             self.assertNotIn("private-error-value",text)
+
+    def test_private_change_cli_and_reuse(self):
+        import io
+        from concentracion_cartera_eur import concentracion as original
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)/"secret-name.json"
+            ids = ["XX0000000001", "XX0000000002"]
+            expected = dict.fromkeys(ids, "XETR")
+            def row(i, day, value):
+                return dict(isin=i, mic="XETR", moneda="EUR", sesion=day,
+                            tipo="ultima_operacion", cantidad="2", precio=value)
+            earlier = [row(i, "2026-01-06", v) for i,v in zip(ids, ["50", "100"])]
+            current = [row(i, "2026-01-07", v) for i,v in zip(ids, ["52", "99"])]
+            data = dict(sesion="2026-01-07", esperados=expected, posiciones=current,
+                        corte_previo=dict(sesion="2026-01-06", esperados=expected.copy(),
+                                          posiciones=earlier))
+            def execute():
+                p.write_text(json.dumps(data))
+                with patch("sys.argv",["informe_diario.py","--archivo","--cartera-eur",str(p)]), \
+                     patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                     patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                     patch("concentracion_cartera_eur.concentracion",wraps=original) as spy, \
+                     patch("cambio_valoracion_eur.concentracion",wraps=original) as prior:
+                    report.main()
+                    self.assertEqual(spy.call_count,1)
+                    self.assertLessEqual(prior.call_count,1)
+                return stdout.getvalue()
+            text=execute()
+            self.assertIn("2/2 pares compatibles",text)
+            self.assertIn("Cambio total invertido: +2.00 EUR",text)
+            self.assertIn("+4.00 EUR",text)
+            self.assertIn("-2.00 EUR",text)
+            self.assertNotIn("secret-name",text)
+            earlier[1]["cantidad"]="3"
+            text=execute()
+            self.assertIn("1/2 pares compatibles",text)
+            self.assertIn("Sin cambio total invertido",text)
+            self.assertIn("Solo subconjunto comparable: +4.00 EUR",text)
+            self.assertIn("cantidad_distinta",text)
+            data["corte_previo"]["esperados"]={ids[0]:"XNAS"}
+            text=execute()
+            self.assertIn("Cambio de valoración local sin resultado",text)
+            self.assertIn("Invertido indicativo: 302.00 EUR",text)
+            self.assertNotIn("Cambio total invertido:",text)
+            del data["corte_previo"]
+            self.assertNotIn("Cambio de valoración",execute())

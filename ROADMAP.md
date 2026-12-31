@@ -541,3 +541,9 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   concentración ya validada, sin revalorar. Desconocidos/futuros separados,
   peso sobre invertido y total con caja aparte, sin porcentajes si marcas
   incompletas. No GICS ni look-through; sólo stdout privado.
+
+- **Informe privado, cambio de valoración opcional:** JSON de `--cartera-eur`
+  admite `corte_previo` con sesión anterior, mismo mapa esperados ISIN/MIC
+  y posiciones con el esquema del corte actual. Reutiliza el control final
+  ya calculado y PR70; contribuciones firmadas de unidades iguales, sin
+  total si pares incompletos y sin inferir flujos, caja ni rentabilidad.

@@ -14,12 +14,24 @@ def atribuir_cambio(esperados, inicio, fin, *, sesion_inicio, sesion_fin):
     cantidades y precios nominales. No presupone simultaneidad, que no hubiera
     operaciones entre cortes, ni que ambos cortes sean del mismo segundo/hora.
     """
+    a, b = list(inicio), list(fin)
+    c2 = concentracion(esperados, b, sesion=sesion_fin)["cobertura"]
+    return _atribuir_con_fin_validado(esperados, a, b, sesion_inicio=sesion_inicio,
+                                      sesion_fin=sesion_fin, cobertura_fin=c2)
+
+
+def _atribuir_con_fin_validado(esperados, inicio, fin, *, sesion_inicio,
+                               sesion_fin, cobertura_fin):
+    """Uso interno: fin y cobertura_fin vienen del mismo control ya validado."""
     if (type(sesion_inicio) is not date or type(sesion_fin) is not date
             or sesion_inicio >= sesion_fin):
         raise ValueError("Sesiones de inicio y fin ascendentes requeridas")
     a, b = list(inicio), list(fin)
     c1 = concentracion(esperados, a, sesion=sesion_inicio)["cobertura"]
-    c2 = concentracion(esperados, b, sesion=sesion_fin)["cobertura"]
+    c2 = cobertura_fin
+    if (c2["sesion_objetivo"] != sesion_fin.isoformat()
+            or set(c2["estado_por_isin"]) != set(esperados)):
+        raise ValueError("Control final incompatible")
     x, y = {p.marca.isin: p for p in a}, {p.marca.isin: p for p in b}
     filas = []
     elegibles = {"cierre", "ultima_operacion"}
