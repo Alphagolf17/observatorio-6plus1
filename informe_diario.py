@@ -633,7 +633,7 @@ MACRO_CHANGES = {
     "BAMLH0A0HYM2": ("Diferencial HY", "%", "pp", 7),
     "DGS10": ("Tipo nominal 10 años", "%", "pp", 7),
     "DFII10": ("Tipo real 10 años", "%", "pp", 7),
-    "DTWEXBGS": ("Dólar amplio (ene-2006=100)", "puntos", "puntos", 7),
+    "DTWEXBGS": ("Dólar amplio (ene-2006=100)", "puntos", "puntos", None),
 }
 
 
@@ -641,6 +641,7 @@ def macro_changes_lines(multi, signal, previous_multi, previous):
     """Compara observaciones registradas, no fecha de publicación ni flujo."""
     from datetime import datetime, timezone
     from decimal import Decimal
+    from calendario_h10 import SERIES as H10_SERIES, expected as h10_expected
     lines = ["", "## Novedades macro entre fotografías archivadas", ""]
     try:
         def stamps(photo, expected):
@@ -684,7 +685,14 @@ def macro_changes_lines(multi, signal, previous_multi, previous):
                     or not math.isfinite(value) or type(age) is not int
                     or age != (at.date() - day).days or age < 0):
                 return "incompatible", None
-            if age > max_age:
+            if key == H10_SERIES:
+                try:
+                    dates, _, _ = h10_expected(at)
+                except (ValueError, StopIteration, OverflowError):
+                    return "calendario H.10 no verificado", None
+                if day.isoformat() != dates[-1]:
+                    return "fecha fuera del lote nominal H.10", None
+            elif age > max_age:
                 return "antiguo", None
             return "disponible", (day, Decimal(str(value)))
         except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
@@ -717,7 +725,9 @@ def macro_changes_lines(multi, signal, previous_multi, previous):
     lines += ["", f"{changed} cambios, {unchanged} sin novedad (omitidos), "
               f"{unavailable} no comparables de {len(MACRO_CHANGES)} series.",
               "Fuente archivada FRED por identificador; unidades de las series, "
-              "antigüedad >14 días WALCL/WTREGEN o >7 demás según radar. "
+              "antigüedad >14 días WALCL/WTREGEN o >7 demás salvo DTWEXBGS. "
+              "Para DTWEXBGS se exige última fecha nominal H.10 al sello del radar, "
+              "sin acreditar lote semanal completo ni publicación efectiva desde la foto. "
               "Comparación de fotos, no observación inmediatamente anterior; "
               "valor modificado no acredita revisión oficial. Sin hora de publicación inferida, "
               "sumas de balances, flujos ni señal."]

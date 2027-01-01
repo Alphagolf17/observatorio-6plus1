@@ -778,13 +778,15 @@ class DailyTests(unittest.TestCase):
                "macro_latest":{
                    "VIXCLS":point(prior,14,1), "DGS10":point(prior,4.0,1),
                    "DFII10":point(prior,2.1,1), "WALCL":point("2026-11-18",123,15),
-                   "WTREGEN":point(prior,100,1), "DTWEXBGS":point(prior,125,1)}}
+                   "WTREGEN":point(prior,100,1), "DTWEXBGS":point(prior,125,1),
+                   "RRPONTSYD":point(prior,1,1)}}
         now = {**self.signal,"radar_generated_at_utc":"2026-12-04T08:00:00Z",
                "recorded_at_utc":"2026-12-04T08:01:00Z",
                "macro_latest":{
                    "VIXCLS":point(SESSION,16,1), "DGS10":point(prior,4.2,2),
                    "DFII10":point(prior,2.1,2), "WALCL":point(prior,125,2),
-                   "WTREGEN":point(prior,100,99), "DTWEXBGS":point("2026-12-01",124,3)}}
+                   "WTREGEN":point(prior,100,99), "DTWEXBGS":point("2026-12-01",124,3),
+                   "RRPONTSYD":point("2026-12-01",1,3)}}
         def execute(*extra):
             with patch("sys.argv",["informe_diario.py","--archivo",*extra]), \
                  patch.object(report,"archived",side_effect=[(self.multi,now),(older,old)]), \
@@ -795,7 +797,8 @@ class DailyTests(unittest.TestCase):
         text = execute("--cambios-macro").split("## Novedades macro")[1]
         for fragment in ("+2 puntos","nueva fecha observada","+0.2 pp",
                          "misma fecha, valor modificado en foto","2 cambios, 1 sin novedad",
-                         "anterior: antiguo","actual: incompatible","fecha retrocede","ausente"):
+                         "anterior: antiguo","actual: incompatible","fecha retrocede","ausente",
+                         "fecha fuera del lote nominal H.10"):
             self.assertIn(fragment,text)
         self.assertNotIn("DFII10",text)
         self.assertNotIn("Novedades macro",execute())
@@ -809,3 +812,32 @@ class DailyTests(unittest.TestCase):
             with patch("sys.argv",["informe_diario.py",mode,"--cambios-macro"]), \
                  self.assertRaises(SystemExit):
                 report.main()
+
+    def test_macro_h10_nominal_release_boundary_and_abstention(self):
+        import copy
+        older = copy.deepcopy(self.multi)
+        current = copy.deepcopy(self.multi)
+        for obj,day in ((older,"2026-12-31"),(current,"2027-01-04")):
+            obj["reference_close_date"] = day
+            for row in obj["assets"]:
+                row["date"] = day
+        old = {**self.signal,"signal_date":"2026-12-31",
+               "radar_generated_at_utc":"2027-01-01T18:29:14Z",
+               "recorded_at_utc":"2027-01-01T18:29:15Z",
+               "macro_latest":{"DTWEXBGS":{"date":"2026-12-24","value":125.3748,"age_days":8}}}
+        now = {**self.signal,"signal_date":"2027-01-04",
+               "radar_generated_at_utc":"2027-01-04T21:14:59Z",
+               "recorded_at_utc":"2027-01-04T21:16:00Z",
+               "macro_latest":{"DTWEXBGS":{"date":"2026-12-24","value":125.3748,"age_days":11}}}
+        def result():
+            return "\n".join(report.macro_changes_lines(current,now,older,old))
+        self.assertIn("0 cambios, 1 sin novedad",result())
+        self.assertNotIn("| Dólar amplio",result())
+        self.assertIn("sin acreditar lote semanal completo",result())
+        now["radar_generated_at_utc"]="2027-01-04T21:15:00Z"
+        self.assertIn("actual: fecha fuera del lote nominal H.10",result())
+        now["macro_latest"]["DTWEXBGS"]={"date":"2026-12-31","value":125.4,"age_days":4}
+        self.assertIn("1 cambios, 0 sin novedad",result())
+        self.assertIn("nueva fecha observada",result())
+        with patch("calendario_h10.expected",side_effect=ValueError("not verified")):
+            self.assertIn("calendario H.10 no verificado",result())
