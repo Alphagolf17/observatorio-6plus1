@@ -11,6 +11,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from calendario_radar import NY, last_closed_day, session_end
+from calendario_h10 import SERIES as H10_SERIES, metadata as h10_metadata
 
 OUT = Path('output')
 OUT.mkdir(exist_ok=True)
@@ -57,6 +58,11 @@ def series_manifest(summary):
                 status = 'review_age'
             else:
                 status = 'within_review_window'
+            h10 = None
+            if identifier == H10_SERIES:
+                h10, status = h10_metadata(last_date, collected,
+                                           datum.get("h10_week_observation_dates", []) if datum else [])
+                limit = None
             entries.append({
                 'id': identifier,
                 'group': group,
@@ -72,13 +78,14 @@ def series_manifest(summary):
                 'review_after_calendar_days': limit,
                 'observations': datum['observations'] if datum else 0,
                 'status': status,
+                **({'release_schedule': h10} if h10 is not None else {}),
             })
     return {
-        'schema_version': 1,
+        'schema_version': 2,
         'reference_date': reference.isoformat(),
         'reference_timezone': 'America/New_York',
         'note': ('La antigüedad no mide el retraso de publicación. '
-                 'La ventana es orientativa y no usa un calendario de festivos.'),
+                 'Ventanas orientativas salvo DTWEXBGS (calendario H.10 nominal, no publicación efectiva).'),
         'series': entries,
     }
 
@@ -190,6 +197,12 @@ def fred(series_id, key):
     save_csv(f'fred_{series_id}.csv', rows, list(rows[0]))
     SUMMARY['macro'][series_id] = {'last_date': rows[-1]['date'],
                                    'last_value': float(rows[-1]['value']), 'observations': len(rows)}
+    if series_id == H10_SERIES:
+        # Preserve only the relevant expected-week dates in the summary, not a second history.
+        found = [r['date'] for r in rows]
+        schedule, _ = h10_metadata(rows[-1]['date'], datetime.fromisoformat(STAMP), found)
+        SUMMARY['macro'][series_id]['h10_week_observation_dates'] = sorted(
+            set(found) & set(schedule['expected_week_dates'] or []))
 
 
 def main():

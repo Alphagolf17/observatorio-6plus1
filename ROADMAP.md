@@ -656,3 +656,27 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   publicación; misma fecha con otro valor no certifica revisión oficial.
   Ausentes/antiguos/retrocesos/incompatibles se abstienen, sin sumas,
   flujos o señales ni consultas externas en CLI. No toca --diario, ZIP o escritor.
+
+- **Frescura DTWEXBGS H.10 (01/01/2027):** parcial real
+  [53166957884](https://github.com/Alphagolf17/observatorio-6plus1/actions/runs/53166957884)
+  por antigüedad natural, última observación FRED 24/12 (actualización 28/12).
+  H.10 publica normalmente el lote de días hábiles de semana anterior
+  lunes 16:15 ET o siguiente hábil. Contratos separados: calendario de
+  releases Board mensual oficial noviembre-diciembre 2026 y 2027, días
+  de observación Reserva Federal NY (FRB holiday schedules, no bolsa).
+  https://www.federalreserve.gov/releases/h10/ ;
+  https://www.federalreserve.gov/newsevents/2027-january.htm ;
+  https://www.frbservices.org/about/holiday-schedules/ ;
+  https://fred.stlouisfed.org/series/DTWEXBGS .
+  Manifiesto v2 identifica política, fecha exigida, release nominal
+  anterior/siguiente (no publicación observada), parte y gate recomputan.
+  Exige también todos los días hábiles del lote y coteja CSV en gate; un hueco interior bloquea. No acepta fecha atrasada o adelantada respecto al lote, fuera de
+  calendario acreditado se abstiene. 24/12 válido hasta justo antes
+  04/01 21:15 UTC; desde entonces se exige 31/12. Sin modificar
+  otros umbrales, semáforo, horarios o workflow. ZIP legado v1 sigue
+  legible, publicación diaria nueva exige v2.
+  Fixture sintético sesión31/12 y corte01/01 16:30 UTC, colector/manifiesto,
+  parte y verificación ZIP integral en memoria: 24/12 completo, 23/12,
+  31/12 prematuro, 02/01 futuro y hueco interior 22/12 parciales bloqueados; semáforo intacto.
+  Pruebas stage diaria en CI aislada. No equivale a recuperación real;
+  requiere próxima ejecución programada para validar producción.

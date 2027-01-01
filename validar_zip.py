@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from zlib import error as ZlibError
 
 from calendario_radar import META, last_closed_day, session_end
+from calendario_h10 import SERIES as H10_SERIES, metadata as h10_metadata
 from fotografia_radar import asset_symbols
 from universo_radar import ASSETS, WINDOWS
 from registro_senales import RESULTS_V2, closing_window
@@ -137,7 +138,7 @@ def members(z):
     return names
 
 
-def csv_rows(z, name, ident, is_market):
+def csv_rows(z, name, ident, is_market, *, h10_dates=None):
     rows = list(csv.DictReader(z.read(name).decode("utf-8").splitlines()))
     need(rows, f"CSV vacío: {name}")
     last = None
@@ -152,6 +153,8 @@ def csv_rows(z, name, ident, is_market):
         else:
             number(row["value"])
         last = current
+    if h10_dates is not None:
+        need(h10_dates <= {r["date"] for r in rows}, "Lote H.10 incompleto")
     return len(rows), rows[-1]
 
 
@@ -181,7 +184,7 @@ def verify(zippath, expected_day, expected_assets=len(ASSETS)):
             )
             collected = utc(report["collected_at_utc"])
             manifest = report["series_manifest"]
-            need(manifest["schema_version"] == 1, "Esquema de manifiesto no reconocido")
+            need(manifest["schema_version"] in (1, 2), "Esquema de manifiesto no reconocido")
             ref = day(manifest["reference_date"])
             need(manifest["reference_timezone"] == "America/New_York", "Zona del manifiesto inesperada")
             need(ref == collected.astimezone(ZoneInfo("America/New_York")).date()
@@ -203,10 +206,20 @@ def verify(zippath, expected_day, expected_assets=len(ASSETS)):
                     age = (ref - dt).days
                     need(entry["observation_age_calendar_days"] == age and age >= 0,
                          f"Antigüedad anómala: {ident}")
-                    status = "review_age" if age > entry["review_after_calendar_days"] else "within_review_window"
+                    if manifest["schema_version"] == 2 and ident == H10_SERIES:
+                        h10, status = h10_metadata(dt.isoformat(), collected, value["h10_week_observation_dates"])
+                        need(entry.get("release_schedule") == h10 and entry.get("review_after_calendar_days") is None
+                             and entry.get("published_at_utc") is None and status == "within_h10_schedule"
+                             and value["h10_week_observation_dates"] == h10["expected_week_dates"],
+                             "DTWEXBGS fuera del calendario nominal H.10")
+                    else:
+                        need("release_schedule" not in entry, f"Calendario H.10 impropio: {ident}")
+                        status = "review_age" if age > entry["review_after_calendar_days"] else "within_review_window"
                     need(entry["status"] == status, f"Estado de cobertura incoherente: {ident}")
                     kind = "market" if market else "fred"
-                    length, last = csv_rows(z, f"{root}{kind}_{ident}.csv", ident, market)
+                    required_h10 = (set(h10["expected_week_dates"]) if manifest["schema_version"] == 2
+                                    and ident == H10_SERIES else None)
+                    length, last = csv_rows(z, f"{root}{kind}_{ident}.csv", ident, market, h10_dates=required_h10)
                     need(length == value["observations"] and last["date"] == value["last_date"],
                          f"CSV no concuerda con resumen: {ident}")
                     need(isclose(number(last["close" if market else "value"]),

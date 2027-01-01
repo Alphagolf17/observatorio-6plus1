@@ -73,6 +73,8 @@ def stage(root, destination, cutoff, *, diaria=False):
             from seleccionar_zip import check_signal
             from validar_zip import document
             with ZipFile(temp / "check.zip") as z:
+                need(document(z, "output/report.json")["series_manifest"]["schema_version"] == 2,
+                     "Manifiesto diario requiere calendario H.10 v2")
                 check_signal(document(z, "output/radar_6plus1.json"),
                              document(z, f"registro_senales/senal_{session}.json"),
                              document(z, "output/registro_senales_resumen.json"))
