@@ -18,6 +18,11 @@
       }
     },
     "2026-12-31": {
+      "completo": {
+        "estado": "reservado",
+        "run": 53180676923,
+        "utc": "2027-01-01T18:29:35.555103+00:00"
+      },
       "parcial": {
         "estado": "confirmado",
         "referencia": "80a2bc7412ea00b35af276b6",
