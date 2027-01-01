@@ -611,6 +611,47 @@ def seguimiento_lines(multi, signal):
     return lines
 
 
+def rotation_lines(multi):
+    """Diagnóstico local reutilizando el ranking histórico, sin generar artefactos."""
+    from analisis_rotacion import load_snapshots, build_report
+    session = multi["reference_close_date"]
+    try:
+        snapshots = load_snapshots(history=HISTORY, through=session, universe=ASSETS,
+                                   price_basis=multi['price_basis'])
+        if snapshots.get(session) != {a["symbol"]: a for a in multi["assets"]}:
+            raise ValueError("Fotografía no concordante")
+        result = build_report(snapshots)
+        if (result["reference_close_date"] != session
+                or result["current_snapshot_status"] != "complete"
+                or result["comparison_status"] != "available"):
+            raise ValueError("Comparación sin cobertura")
+        comp = result["rank_comparison"]
+        lines = ["", "## Rotación relativa · fotografías archivadas", "",
+                 f"20/20 activos del {session} frente a foto completa del "
+                 f"{result['previous_close_date']} · {comp['common_count']}/{comp['union_count']} comunes "
+                 f"· {result['snapshots_available']} fotografías hasta el corte.",
+                 f"Completas: {sum(len(s) == len(ASSETS) for s in snapshots.values())} "
+                 f"· base declarada: {multi['price_basis']}.",
+                 "Parciales omitidas entre ambas: "
+                 + (", ".join(result["excluded_partial_reference_dates"]) or "ninguna") + ".",
+                 "", "| Grupo | Activo | Puesto 20s | Relativo SPY (pp) | Cambio entre comunes | Racha fotos |",
+                 "|---|---|---:|---:|---:|---|"]
+        for label, rows in (("Líder", result["leaders"]), ("Rezagado", result["laggards"])):
+            for a in rows:
+                change = "—" if a["rank_change"] is None else f"{a['rank_change']:+d}"
+                direction = a["persistent_direction"] or "sin persistencia acreditada"
+                lines.append(f"| {label} | {a['symbol']} | {a['rank_20']} | "
+                             f"{a['relative_20_pp']:+.2f} | {change} | "
+                             f"{a['consecutive_observations']} · {direction} |")
+        lines.extend(["", "Cambios positivos = mejora de puesto; empates comparten puesto comparable. "
+                      "Racha de signo relativo repetido en fotos completas sucesivas (no sesiones); "
+                      "parciales rompen la racha. Estado persistencia: " + result["persistence_status"] + ".",
+                      "Ventanas de 20 sesiones solapadas, no flujos de capital ni señal de inversión."])
+        return lines
+    except (ValueError, KeyError, TypeError, OSError, AttributeError, ArithmeticError):
+        return ["", "Rotación archivada sin verificar: fotografías incompatibles o cobertura insuficiente."]
+
+
 def archived(before=None):
     for path in sorted(HISTORY.glob("clasificacion_????-??-??.json"), reverse=True):
         day = path.stem[-10:]
@@ -671,7 +712,10 @@ def main():
     parser.add_argument("--cftc", action="store_true", help="añadir posicionamiento BTC CFTC al consultar archivo")
     parser.add_argument("--subastas-tesoro", action="store_true", help="añadir agenda de emisiones del Tesoro al archivo")
     parser.add_argument("--seguimiento", action="store_true", help="auditar cobertura prospectiva local del archivo")
+    parser.add_argument("--rotacion", action="store_true", help="comparar rotación archivada local sin consultas")
     args = parser.parse_args()
+    if args.rotacion and not args.archivo:
+        parser.error("--rotacion solo se admite con --archivo")
     if args.seguimiento and not args.archivo:
         parser.error("--seguimiento solo se admite con --archivo")
     if args.cuentas and not args.empresas:
@@ -703,6 +747,8 @@ def main():
     lines = report(multi, signal, previous, evaluation)
     if args.seguimiento:
         lines.extend(seguimiento_lines(multi, signal))
+    if args.rotacion:
+        lines.extend(rotation_lines(multi))
     if args.consultas:
         with ThreadPoolExecutor(max_workers=4) as pool:
             if args.empresas or args.internacional or args.sectores:
