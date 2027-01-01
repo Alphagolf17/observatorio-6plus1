@@ -841,3 +841,56 @@ class DailyTests(unittest.TestCase):
         self.assertIn("nueva fecha observada",result())
         with patch("calendario_h10.expected",side_effect=ValueError("not verified")):
             self.assertIn("calendario H.10 no verificado",result())
+
+    def test_event_replay_archive_cutoff_and_source_escaping(self):
+        import io
+        from estudio_eventos import medir
+        self.multi["generated_at_utc"]="2026-12-04T00:37:01Z"
+        self.signal.update(radar_generated_at_utc="2026-12-04T00:37:00Z",
+                           recorded_at_utc="2026-12-04T00:37:02Z")
+        src = "https://example.test/event?secret=private#token"
+        def mark(stamp,value,**kw):
+            return dict(dict(hora=stamp,valor=value,serie="SYN",plaza="SYN",
+                             moneda="USD",tipo="cierre_diario",fuente=src),**kw)
+        data = {"evento":{"hora":"2026-12-02T18:00:00Z","clase":"anuncio_medida","fuente":src},
+                "antes":mark("2026-12-01T21:00:00Z",100),
+                "despues":mark("2026-12-02T21:00:00Z",110),
+                "control_siguiente":mark("2026-12-03T21:00:00Z",99),
+                "anterior_ancla":mark("2026-11-30T21:00:00Z",125)}
+        def execute(*extra):
+            with patch("sys.argv",["informe_diario.py","--archivo",*extra]), \
+                 patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                 patch.object(Path,"read_text",return_value=json.dumps(data)), \
+                 patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                 patch("estudio_eventos.medir",wraps=medir) as spy, \
+                 patch.object(report,"context",side_effect=AssertionError("no red")):
+                report.main()
+                return stdout.getvalue(),spy.call_count
+        result,calls = execute("--evento","case.json")
+        self.assertEqual(calls,1)
+        for frag in ("+10,000 %","-10,000 %","-1,000 %","-20,000 %",
+                     "corte UTC conservador 2026-12-04T00:37:00+00:00",
+                     "SYN · SYN · USD · cierre_diario","https://example.test/event",
+                     "no novedad actual, causalidad, predicción o señal"):
+            self.assertIn(frag,result)
+        self.assertNotIn("secret=private",result)
+        self.assertNotIn("case.json",result)
+        self.assertNotIn("Estudio de evento",execute()[0])
+        data["control_siguiente"]["hora"]="2026-12-04T00:37:01Z"
+        result,calls=execute("--evento","case.json")
+        self.assertIn("Estudio de evento local sin verificar",result)
+        self.assertIn("Semáforo **amarillo**",result)
+        self.assertEqual(calls,0)
+        data["control_siguiente"]["hora"]="2026-12-03T21:00:00Z"
+        data["despues"]["moneda"]="EUR"
+        self.assertIn("Estudio de evento local sin verificar",execute("--evento","case.json")[0])
+        data["despues"]["moneda"]="USD"
+        self.signal.pop("recorded_at_utc")
+        self.assertIn("Estudio de evento local sin verificar",execute("--evento","case.json")[0])
+
+    def test_event_cli_only_archive_one_case(self):
+        for args in (["--diario","--evento","case.json"],
+                     ["--incidencia","--evento","case.json"],
+                     ["--archivo","--evento","a.json","--evento","b.json"]):
+            with patch("sys.argv",["informe_diario.py",*args]),self.assertRaises(SystemExit):
+                report.main()

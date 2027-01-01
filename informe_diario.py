@@ -734,6 +734,76 @@ def macro_changes_lines(multi, signal, previous_multi, previous):
     return lines
 
 
+def event_lines(path, multi, signal):
+    """Replay local acotado al sello archivado; no prueba disponibilidad PIT."""
+    from decimal import Decimal
+    from urllib.parse import urlsplit, urlunsplit
+    from estudio_eventos import medir, instante
+
+    def unique_keys(pairs):
+        result = {}
+        for k, v in pairs:
+            if k in result:
+                raise ValueError("JSON duplicado")
+            result[k] = v
+        return result
+
+    def label(value):
+        if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
+            raise ValueError("Etiqueta incompatible")
+        return value.replace("|", r"\|")
+
+    def source(url):
+        # No mostrar consultas o fragmentos, donde pueden existir credenciales.
+        label(url)
+        p = urlsplit(url)
+        return urlunsplit((p.scheme, p.netloc, p.path, "", ""))
+
+    try:
+        session = date.fromisoformat(multi["reference_close_date"])
+        generated = instante(signal["radar_generated_at_utc"])
+        recorded = instante(signal["recorded_at_utc"])
+        multi_generated = instante(multi["generated_at_utc"])
+        if (signal["signal_date"] != session.isoformat() or generated > recorded
+                or min(generated.date(), recorded.date(), multi_generated.date()) < session):
+            raise ValueError("Corte de fotografía incompatible")
+        cutoff = min(generated, recorded, multi_generated)
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+        rows = [("Antes", data["antes"]), ("Después", data["despues"])]
+        for field, role in (("anterior_ancla", "Ancla previa"), ("control_siguiente", "Control posterior")):
+            if data.get(field) is not None:
+                rows.append((role, data[field]))
+        event = data["evento"]
+        if any(instante(row["hora"]) > cutoff for row in [event, *(r for _,r in rows)]):
+            raise ValueError("Evento o precio posterior al corte")
+        result = medir(event, data["antes"], data["despues"],
+                       data.get("control_siguiente"), data.get("anterior_ancla"))
+        reference = data["antes"]
+        lines = ["", "## Estudio de evento · replay local descriptivo", "",
+                 f"Foto {session} · corte UTC conservador {cutoff.isoformat()} "
+                 "(primer sello radar/multiactivo/registro).",
+                 f"Clase {result['clase_evento']} · hora declarada UTC {result['hora_evento_utc']}.",
+                 "Instrumento " + " · ".join(label(reference[k]) for k in ("serie","plaza","moneda","tipo")) + ".",
+                 "", "| Marca | Hora UTC declarada | Valor declarado | Fuente declarada |",
+                 "|---|---|---:|---|"]
+        for role, row in rows:
+            lines.append(f"| {role} | {instante(row['hora']).isoformat()} | "
+                         f"{Decimal(str(row['valor']))} | {source(row['fuente'])} |")
+        lines.extend(["", "Fuente declarada del evento: " + source(event["fuente"]),
+                      f"Reacción entre marcas: {fmt(result['reaccion_pct'],3)} %."])
+        for key, name in (("tramo_previo_pct","Tramo previo"),
+                          ("cambio_posterior_pct","Control posterior"),("acumulado_pct","Acumulado antes→control")):
+            if result[key] is not None:
+                lines.append(f"{name}: {fmt(result[key],3)} %.")
+        lines.append("Marcas y fuentes declaradas por el JSON local, no autenticadas ni consultadas; "
+                     "URLs sin consultas ni fragmentos. Horas anteriores al corte no prueban "
+                     "disponibilidad real en ese momento ni sesiones consecutivas. "
+                     "Replay histórico descriptivo, no novedad actual, causalidad, predicción o señal.")
+        return lines
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
+        return ["", "Estudio de evento local sin verificar: entrada incompatible o fuera del corte."]
+
+
 def rotation_lines(multi):
     """Diagnóstico local reutilizando el ranking histórico, sin generar artefactos."""
     from analisis_rotacion import load_snapshots, build_report
@@ -837,7 +907,10 @@ def main():
     parser.add_argument("--seguimiento", action="store_true", help="auditar cobertura prospectiva local del archivo")
     parser.add_argument("--rotacion", action="store_true", help="comparar rotación archivada local sin consultas")
     parser.add_argument("--cambios-macro", action="store_true", help="comparar observaciones macro archivadas sin consultas")
+    parser.add_argument("--evento", type=Path, action="append", metavar="JSON", help="replay local de un evento, solo --archivo")
     args = parser.parse_args()
+    if args.evento and (not args.archivo or len(args.evento) != 1):
+        parser.error("--evento solo admite un JSON con --archivo")
     if args.cambios_macro and not args.archivo:
         parser.error("--cambios-macro solo se admite con --archivo")
     if args.rotacion and not args.archivo:
@@ -873,6 +946,8 @@ def main():
     lines = report(multi, signal, previous, evaluation)
     if args.cambios_macro:
         lines.extend(macro_changes_lines(multi, signal, previous_multi, previous))
+    if args.evento:
+        lines.extend(event_lines(args.evento[0], multi, signal))
     if args.seguimiento:
         lines.extend(seguimiento_lines(multi, signal))
     if args.rotacion:
