@@ -639,3 +639,20 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   Distingue fotos fuera de calendario sin borrar ni imputar; cobertura
   no acredita contenido completo, puntualidad, entrega o señal.
   Fechas ausentes visibles en CLI. No cambia escritor/ZIP/workflows.
+
+- **Novedades macro entre fotos (01/01/2027):**
+  `python informe_diario.py --archivo --cambios-macro` compara únicamente
+  `macro_latest` de las dos fotos completas, fecha de observación y valor,
+  sellos UTC ordenados y edad según radar (14 días WALCL/WTREGEN, 7 restantes).
+  Identidades/unidades FRED por serie; WTREGEN media semanal en millones USD,
+  RRPONTSYD miles de millones USD, tasas en %, diferencia en pp, VIX y dólar
+  índice en puntos. Fuentes: https://fred.stlouisfed.org/series/RRPONTSYD ,
+  https://fred.stlouisfed.org/series/WTREGEN ,
+  https://fred.stlouisfed.org/series/DTWEXBGS ; restantes por identificador.
+  CLI real 4 blobs cotejados con main cb6c628: fotos 29→30/12, 5 nuevas
+  fechas (RRP −0,125 miles de millones USD, VIX +1,39 puntos, HY +0,04 pp,
+  nominal10 +0,03 pp, real10 +0,02 pp), 3 sin novedad (omitidas), 0
+  incompatibles. Cambios entre fotos, no cambios diarios ni fecha de
+  publicación; misma fecha con otro valor no certifica revisión oficial.
+  Ausentes/antiguos/retrocesos/incompatibles se abstienen, sin sumas,
+  flujos o señales ni consultas externas en CLI. No toca --diario, ZIP o escritor.
