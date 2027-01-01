@@ -631,6 +631,8 @@ class DailyTests(unittest.TestCase):
                 return stdout.getvalue()
             result = execute("--seguimiento")
             self.assertIn("2 fotografías / 1 resultados v2",result)
+            self.assertIn("Sesiones SPY/NYSE Arca con fecha registrada: 2/",result)
+            self.assertIn("Ausentes:",result)
             self.assertIn("| rojo | 1 | 1 | 0 |",result)
             self.assertIn("| amarillo | 1 | 0 | 1 |",result)
             self.assertIn("Ventanas distintas: 1",result)

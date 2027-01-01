@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from auditar_registro_senales import auditar
+from auditar_registro_senales import auditar, _cobertura_sesiones
 
 DAY = "2026-10-27"
 STAMP = "2026-10-28T18:17:53+00:00"
@@ -101,6 +101,36 @@ class TestAudit(unittest.TestCase):
         self.assertIsNone(auditar(self.new, horizonte=5)["cobertura_semaforo"])
         with self.assertRaisesRegex(ValueError, "Horizonte"):
             auditar(self.new, horizonte=7)
+
+
+class TestSessionCoverage(unittest.TestCase):
+    def test_holidays_early_closes_and_missing(self):
+        dates = {"2026-11-25","2026-11-26","2026-11-27","2026-12-24","2026-12-25"}
+        result = _cobertura_sesiones(dict.fromkeys(dates))
+        self.assertEqual(result["sesiones_esperadas"],21)
+        self.assertEqual(result["sesiones_con_foto"],3)
+        self.assertEqual(result["fotos_fuera_calendario"],["2026-11-26","2026-12-25"])
+        self.assertEqual(result["sesiones_ausentes_count"],18)
+        self.assertEqual(result["fotos_fuera_calendario_count"],2)
+        self.assertEqual(len(result["sesiones_ausentes"]),18)
+        self.assertIn("2026-11-30",result["sesiones_ausentes"])
+        self.assertNotIn("2026-11-27",result["sesiones_ausentes"])
+        self.assertNotIn("2026-12-24",result["sesiones_ausentes"])
+
+    def test_unverified_year_abstains_without_partial_counts(self):
+        result = _cobertura_sesiones({"2025-12-31":None,"2026-01-02":None})
+        self.assertEqual(result,{"estado":"calendario_no_verificado",
+                                 "anios_sin_calendario":[2025]})
+
+    def test_audit_invalid_does_not_report_sessions(self):
+        with TemporaryDirectory() as where:
+            path = Path(where)
+            archive(path, recorded_at_utc="2026-10-28T19:00:00Z")
+            self.assertIsNone(auditar(path,sesiones=True)["cobertura_sesiones"])
+            archive(path)
+            self.assertNotIn("cobertura_sesiones",auditar(path))
+            result = auditar(path,sesiones=True)["cobertura_sesiones"]
+            self.assertEqual((result["sesiones_esperadas"],result["sesiones_con_foto"]),(1,1))
 
 
 if __name__ == "__main__":

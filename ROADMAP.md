@@ -627,3 +627,15 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   No aporta mejora descriptiva; n=2, no señal validada. CLI
   `experimento_correccion_spy.py --prices <SPY CSV> --detector recovery5`.
   12 tests focales (3 nuevos), detalles en HIPOTESIS_EXPERIMENTOS.
+
+- **Cobertura de fechas del registro prospectivo (01/01/2027):**
+  `auditar_registro_senales.py --version 2 --horizonte 5 --sesiones`
+  y panel `informe_diario.py --archivo --seguimiento`. Reutiliza
+  calendario SPY/NYSE Arca; consulta local, no extrapola años.
+  36 blobs cotejados con main 4d5771a, 33 fotos y 75 resultados v2.
+  Rango auditado 27/10–30/12/2026: 33/45 sesiones con fecha registrada,
+  12 ausentes (incluye cierre temprano 27/11; 24/12 registrado);
+  0 fotos fuera de calendario, festivos 26/11 y 25/12 excluidos.
+  Distingue fotos fuera de calendario sin borrar ni imputar; cobertura
+  no acredita contenido completo, puntualidad, entrega o señal.
+  Fechas ausentes visibles en CLI. No cambia escritor/ZIP/workflows.

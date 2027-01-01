@@ -580,7 +580,7 @@ def seguimiento_lines(multi, signal):
 
     lines = ["", "## Seguimiento prospectivo del registro local · 5 sesiones", ""]
     try:
-        audit = auditar(SIGNALS, horizonte=5, version=2)
+        audit = auditar(SIGNALS, horizonte=5, version=2, sesiones=True)
         latest = audit["ultima_fotografia"]
         session = multi["reference_close_date"]
         if not audit["ok"] or latest["fecha"] != session or signal["signal_date"] != session:
@@ -592,7 +592,19 @@ def seguimiento_lines(multi, signal):
         lines += [f"Fotografías {audit['primera_fotografia']} a {session} · última registrada UTC "
                   f"{latest['registro_utc']} · {audit['fotografias']} fotografías / "
                   f"{audit['resultados']} resultados v2 (5, 10 y 20 sesiones).",
-                  "", "| Color | Fotografías | Con resultado a 5 | Sin resultado a 5 |",
+                  ]
+        sessions = audit["cobertura_sesiones"]
+        if sessions["estado"] == "disponible":
+            lines += [f"Sesiones SPY/NYSE Arca con fecha registrada: "
+                      f"{sessions['sesiones_con_foto']}/{sessions['sesiones_esperadas']} ("
+                      f"{sessions['desde']} a {sessions['hasta']}).",
+                      f"Ausentes: {sessions['sesiones_ausentes_count']} · " + (", ".join(sessions["sesiones_ausentes"]) or "ninguna") + ".",
+                      f"Fotos fuera de calendario: {sessions['fotos_fuera_calendario_count']} · " + (", ".join(sessions["fotos_fuera_calendario"]) or "ninguna") + ".",
+                      sessions["alcance"]]
+        else:
+            lines.append("Cobertura de sesiones no verificable: calendario no acreditado para "
+                         + ", ".join(map(str,sessions["anios_sin_calendario"])) + ".")
+        lines += ["", "| Color | Fotografías | Con resultado a 5 | Sin resultado a 5 |",
                   "|---|---:|---:|---:|"]
         for color in ("verde", "amarillo", "rojo", "sin_datos", "no_clasificado"):
             row = coverage["por_color"].get(color, {})
