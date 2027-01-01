@@ -81,6 +81,43 @@ def first_crossings(sessions, bars):
     return signals
 
 
+def recovery_confirmations(sessions, bars):
+    """Una confirmación por episodio; cruces durante espera no reinician el reloj."""
+    crossings = first_crossings(sessions, bars)
+    trailing, signals, episodes = [], {}, []
+    active = None
+    for i, d in enumerate(sessions):
+        close = bars.get(d, (None, None))[1]
+        crossing = crossings[d]
+        if crossing is None:
+            if active is not None:
+                active["status"] = "gap"
+                active = None
+            if close is None or not isfinite(close) or close <= 0:
+                trailing.clear()
+            else:
+                trailing = (trailing + [close])[-5:]
+            signals[d] = None
+            continue
+        signals[d] = False
+        if active is not None:
+            age = i - active["index"]
+            if len(trailing) == 5 and close > max(trailing):
+                signals[d] = True
+                active.update(status="confirmed", confirmation=d.isoformat())
+                active = None
+            elif age == 20:
+                active["status"] = "expired"
+                active = None
+            # Incluso en el último día, otro cruce no abre episodio nuevo.
+        elif crossing:
+            active = {"start": d.isoformat(), "index": i, "status": "incomplete",
+                      "confirmation": None}
+            episodes.append(active)
+        trailing = (trailing + [close])[-5:]
+    return signals, [{k:v for k,v in e.items() if k != "index"} for e in episodes]
+
+
 def sma_crossings(sessions, bars):
     """SMA50/200 inclusive cierre de señal; no mirar precios posteriores."""
     trailing, previous_state, signals = [], None, {}
@@ -135,6 +172,15 @@ def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
         signals = relative_crossings(calendar(warmup=True), bars, qqq)
         signals = {d: signals[d] for d in sessions}
         objective = "adverse_before_recovery_at_closes"
+    elif detector == "recovery5":
+        if symbol != "SPY":
+            raise ValueError("Ensayo de confirmación predeclarado solo SPY")
+        warm_sessions = calendar(warmup=True)
+        confirmed, episodes = recovery_confirmations(warm_sessions, bars)
+        signals = {d: confirmed[d] for d in sessions}
+        baseline = first_crossings(warm_sessions, bars)
+        baseline = {d: baseline[d] for d in sessions}
+        objective = "recovery_before_adverse_at_closes"
     elif detector == "correction":
         signals = first_crossings(sessions, bars)
         objective = "recovery_before_adverse_at_closes"
@@ -142,13 +188,23 @@ def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
         raise ValueError("Detector desconocido")
     labels = {d: trajectory_label(d, sessions, bars, **PARAMS) for d in sessions}
     result = audit_detector(symbol, sessions, signals, labels, objective=objective, **PARAMS)
-    if detector in ("sma50-200","relative20"):
+    if detector in ("sma50-200","relative20","recovery5"):
         result["detector"] = detector
         result["warmup_observed_sessions"] = len(set(bars) & (set(calendar(warmup=True))-set(sessions)))
     if detector == "relative20":
         result["qqq_observed_sessions"] = len(set(qqq) & set(sessions))
         result["qqq_warmup_observed_sessions"] = len(set(qqq) & (set(calendar(warmup=True))-set(sessions)))
         result["paired_observed_sessions"] = len(set(qqq) & set(bars) & set(sessions))
+    if detector == "recovery5":
+        base_result = audit_detector(symbol, sessions, baseline, labels, objective=objective, **PARAMS)
+        if base_result["valid_count"] != result["valid_count"]:
+            raise ValueError("Cohortes de comparación no equivalentes")
+        base_result["alerts"] = [{"day": d.isoformat(), "label_status": labels[d]["status"],
+                                  "touch_order": labels[d].get("touch_order")}
+                                 for d in sessions if baseline[d] is True]
+        result["baseline_correction"] = base_result
+        result["episodes"] = [e for e in episodes if e["start"] >= START.isoformat()
+                              or (e["confirmation"] or "") >= START.isoformat()]
     result["observed_sessions"] = len(set(bars) & set(sessions))
     result["alert_episode_starts"] = [d.isoformat() for d in sessions if signals[d] is True]
     result["alerts"] = [{"day": d.isoformat(), "label_status": labels[d]["status"],
@@ -158,6 +214,15 @@ def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
     alerted = m["true_positive"] + m["false_positive"]
     result["alert_positive_fraction_pct"] = (
         round(100 * m["true_positive"] / alerted, 4) if alerted else None)
+    if detector == "recovery5":
+        for report in (result, result["baseline_correction"]):
+            matrix = report["matrix"]
+            positive = matrix["true_positive"] + matrix["false_negative"]
+            alerted = matrix["true_positive"] + matrix["false_positive"]
+            report["omitted_positive_fraction_pct"] = (
+                round(100 * matrix["false_negative"] / positive, 4) if positive else None)
+            report["alert_positive_fraction_pct"] = (
+                round(100 * matrix["true_positive"] / alerted, 4) if alerted else None)
     result["limitations"] = "Proxy descriptivo; disponibilidad histórica no acreditada, ventanas solapadas; no genera órdenes."
     return result
 
@@ -166,10 +231,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prices", type=Path, required=True)
     parser.add_argument("--symbol", choices=SYMBOLS, default="SPY")
-    parser.add_argument("--detector", choices=("correction","sma50-200","relative20"), default="correction")
+    parser.add_argument("--detector", choices=("correction","sma50-200","relative20","recovery5"), default="correction")
     parser.add_argument("--qqq-prices", type=Path, help="CSV QQQ para el detector relativo")
     args = parser.parse_args()
-    if args.detector in ("sma50-200","relative20") and args.symbol != "SPY":
+    if args.detector in ("sma50-200","relative20","recovery5") and args.symbol != "SPY":
         parser.error("Ensayo predeclarado con SPY como objetivo")
     if (args.detector == "relative20") != (args.qqq_prices is not None):
         parser.error("--qqq-prices se requiere exclusivamente con --detector relative20")

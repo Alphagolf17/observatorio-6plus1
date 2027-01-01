@@ -617,3 +617,13 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   idéntica (salvo fecha de generación). Persistencia de signo en fotos,
   no sesiones, ventanas solapadas, sin flujos ni señal. Abstención si
   falta comparación compatible, panel separado sin red ni --diario.
+
+- **H-REG-REC-001 (01/01/2027) · confirmación de recuperación**:
+  protocolo previo, reutiliza detector de corrección, trayectorias
+  y auditoría con calentamiento 2016, cohorte 2017–19, reserva 2020+
+  intacta. Dos episodios; confirmación >máximo de cinco cierres previos
+  dentro de 20 sesiones, una alerta por episodio. Mismo resultado que
+  alerta directa: precisión 1/2, prevalencia 68/734, 67/68 omitidas.
+  No aporta mejora descriptiva; n=2, no señal validada. CLI
+  `experimento_correccion_spy.py --prices <SPY CSV> --detector recovery5`.
+  12 tests focales (3 nuevos), detalles en HIPOTESIS_EXPERIMENTOS.
