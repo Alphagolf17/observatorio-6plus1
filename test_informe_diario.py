@@ -761,3 +761,51 @@ class DailyTests(unittest.TestCase):
             with patch("sys.argv",["informe_diario.py",mode,"--rotacion"]), \
                  self.assertRaises(SystemExit):
                 report.main()
+
+    def test_macro_changes_offline_and_degradation(self):
+        import io
+        import copy
+        older = copy.deepcopy(self.multi)
+        prior = "2026-12-02"
+        older["reference_close_date"] = prior
+        for row in older["assets"]:
+            row["date"] = prior
+        def point(d,v,age):
+            return {"date":d,"value":v,"age_days":age}
+        old = {**self.signal,"signal_date":prior,
+               "radar_generated_at_utc":"2026-12-03T08:00:00Z",
+               "recorded_at_utc":"2026-12-03T08:01:00Z",
+               "macro_latest":{
+                   "VIXCLS":point(prior,14,1), "DGS10":point(prior,4.0,1),
+                   "DFII10":point(prior,2.1,1), "WALCL":point("2026-11-18",123,15),
+                   "WTREGEN":point(prior,100,1), "DTWEXBGS":point(prior,125,1)}}
+        now = {**self.signal,"radar_generated_at_utc":"2026-12-04T08:00:00Z",
+               "recorded_at_utc":"2026-12-04T08:01:00Z",
+               "macro_latest":{
+                   "VIXCLS":point(SESSION,16,1), "DGS10":point(prior,4.2,2),
+                   "DFII10":point(prior,2.1,2), "WALCL":point(prior,125,2),
+                   "WTREGEN":point(prior,100,99), "DTWEXBGS":point("2026-12-01",124,3)}}
+        def execute(*extra):
+            with patch("sys.argv",["informe_diario.py","--archivo",*extra]), \
+                 patch.object(report,"archived",side_effect=[(self.multi,now),(older,old)]), \
+                 patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                 patch.object(report,"context",side_effect=AssertionError("no red")):
+                report.main()
+            return stdout.getvalue()
+        text = execute("--cambios-macro").split("## Novedades macro")[1]
+        for fragment in ("+2 puntos","nueva fecha observada","+0.2 pp",
+                         "misma fecha, valor modificado en foto","2 cambios, 1 sin novedad",
+                         "anterior: antiguo","actual: incompatible","fecha retrocede","ausente"):
+            self.assertIn(fragment,text)
+        self.assertNotIn("DFII10",text)
+        self.assertNotIn("Novedades macro",execute())
+        now["radar_generated_at_utc"]="2026-12-04T08:00:00"
+        result = execute("--cambios-macro")
+        self.assertIn("Cambios macro sin verificar",result)
+        self.assertIn("Semáforo **amarillo**",result)
+
+    def test_macro_changes_forbidden_production(self):
+        for mode in ("--diario","--incidencia"):
+            with patch("sys.argv",["informe_diario.py",mode,"--cambios-macro"]), \
+                 self.assertRaises(SystemExit):
+                report.main()

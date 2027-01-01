@@ -623,6 +623,107 @@ def seguimiento_lines(multi, signal):
     return lines
 
 
+# Identidades/unidades FRED usadas por radar.py; no son metadatos de publicación.
+# WTREGEN es media semanal, no saldo diario del Tesoro.
+MACRO_CHANGES = {
+    "WALCL": ("Activos Fed", "millones USD", "millones USD", 14),
+    "WTREGEN": ("TGA media semanal", "millones USD", "millones USD", 14),
+    "RRPONTSYD": ("ON RRP", "miles de millones USD", "miles de millones USD", 7),
+    "VIXCLS": ("VIX", "puntos", "puntos", 7),
+    "BAMLH0A0HYM2": ("Diferencial HY", "%", "pp", 7),
+    "DGS10": ("Tipo nominal 10 años", "%", "pp", 7),
+    "DFII10": ("Tipo real 10 años", "%", "pp", 7),
+    "DTWEXBGS": ("Dólar amplio (ene-2006=100)", "puntos", "puntos", 7),
+}
+
+
+def macro_changes_lines(multi, signal, previous_multi, previous):
+    """Compara observaciones registradas, no fecha de publicación ni flujo."""
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    lines = ["", "## Novedades macro entre fotografías archivadas", ""]
+    try:
+        def stamps(photo, expected):
+            day = date.fromisoformat(photo["signal_date"])
+            generated = datetime.fromisoformat(photo["radar_generated_at_utc"])
+            registered = datetime.fromisoformat(photo["recorded_at_utc"])
+            if (day.isoformat() != expected or day.isoformat() != photo["signal_date"]
+                    or generated.utcoffset() != timezone.utc.utcoffset(generated)
+                    or registered.utcoffset() != timezone.utc.utcoffset(registered)
+                    or not day <= generated.date() or generated > registered):
+                raise ValueError("Fechas de captura incompatibles")
+            return day, generated, registered
+
+        current_day, current_at, current_record = stamps(signal, multi["reference_close_date"])
+        previous_day, previous_at, previous_record = stamps(previous, previous_multi["reference_close_date"])
+        if (previous_day >= current_day or previous_at >= current_at or previous_record >= current_record
+                or previous_record > current_at
+                or previous_multi.get("benchmark") != "SPY"
+                or previous_multi.get("coverage") != {"valid": len(ASSETS), "expected": len(ASSETS)}
+                or len(previous_multi["assets"]) != len(ASSETS)
+                or {r["symbol"] for r in previous_multi["assets"]} != set(ASSETS)
+                or any(r["date"] != previous_day.isoformat() for r in previous_multi["assets"])
+                or previous["risk_assessment"]["available_signals"] != 6
+                or previous["risk_assessment"]["traffic_light"] == "sin_datos"):
+            raise ValueError("Fotografías no comparables")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return ["", "Cambios macro sin verificar: fotografías o capturas incompatibles."]
+
+    def point(photo, key, at, max_age):
+        raw = photo.get("macro_latest", {})
+        if not isinstance(raw, dict):
+            return "incompatible", None
+        if key not in raw or raw[key] is None:
+            return "ausente", None
+        try:
+            row = raw[key]
+            day = date.fromisoformat(row["date"])
+            value = row["value"]
+            age = row["age_days"]
+            if (day.isoformat() != row["date"] or type(value) not in (int,float)
+                    or not math.isfinite(value) or type(age) is not int
+                    or age != (at.date() - day).days or age < 0):
+                return "incompatible", None
+            if age > max_age:
+                return "antiguo", None
+            return "disponible", (day, Decimal(str(value)))
+        except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
+            return "incompatible", None
+
+    lines += [f"{previous_day} (radar UTC {previous_at.isoformat()}) → "
+              f"{current_day} (radar UTC {current_at.isoformat()}).",
+              "", "| Serie FRED | Observaciones anterior → actual | Cambio entre fotos | Estado |",
+              "|---|---|---:|---|"]
+    unchanged, changed, unavailable = 0, 0, 0
+    for key, (name, unit, delta_unit, max_age) in MACRO_CHANGES.items():
+        a, old = point(previous, key, previous_at, max_age)
+        b, new = point(signal, key, current_at, max_age)
+        if a != "disponible" or b != "disponible":
+            unavailable += 1
+            lines.append(f"| {name} ({key}) | — | — | anterior: {a}; actual: {b} |")
+            continue
+        d0,v0 = old
+        d1,v1 = new
+        if d1 < d0:
+            unavailable += 1
+            lines.append(f"| {name} ({key}) | {d0} → {d1} | — | fecha retrocede |")
+        elif d0 == d1 and v0 == v1:
+            unchanged += 1
+        else:
+            changed += 1
+            state = "nueva fecha observada" if d1 > d0 else "misma fecha, valor modificado en foto"
+            lines.append(f"| {name} ({key}) | {d0}: {v0} {unit} → {d1}: {v1} {unit} | "
+                         f"{v1-v0:+f} {delta_unit} | {state} |")
+    lines += ["", f"{changed} cambios, {unchanged} sin novedad (omitidos), "
+              f"{unavailable} no comparables de {len(MACRO_CHANGES)} series.",
+              "Fuente archivada FRED por identificador; unidades de las series, "
+              "antigüedad >14 días WALCL/WTREGEN o >7 demás según radar. "
+              "Comparación de fotos, no observación inmediatamente anterior; "
+              "valor modificado no acredita revisión oficial. Sin hora de publicación inferida, "
+              "sumas de balances, flujos ni señal."]
+    return lines
+
+
 def rotation_lines(multi):
     """Diagnóstico local reutilizando el ranking histórico, sin generar artefactos."""
     from analisis_rotacion import load_snapshots, build_report
@@ -725,7 +826,10 @@ def main():
     parser.add_argument("--subastas-tesoro", action="store_true", help="añadir agenda de emisiones del Tesoro al archivo")
     parser.add_argument("--seguimiento", action="store_true", help="auditar cobertura prospectiva local del archivo")
     parser.add_argument("--rotacion", action="store_true", help="comparar rotación archivada local sin consultas")
+    parser.add_argument("--cambios-macro", action="store_true", help="comparar observaciones macro archivadas sin consultas")
     args = parser.parse_args()
+    if args.cambios_macro and not args.archivo:
+        parser.error("--cambios-macro solo se admite con --archivo")
     if args.rotacion and not args.archivo:
         parser.error("--rotacion solo se admite con --archivo")
     if args.seguimiento and not args.archivo:
@@ -755,8 +859,10 @@ def main():
         signal = read(OUT / "radar_6plus1.json")
         signal["signal_date"] = signal["market_data"]["SPY"]["date"]
         evaluation = read(OUT / "registro_senales_resumen.json")
-    _, previous = archived(before=multi["reference_close_date"])
+    previous_multi, previous = archived(before=multi["reference_close_date"])
     lines = report(multi, signal, previous, evaluation)
+    if args.cambios_macro:
+        lines.extend(macro_changes_lines(multi, signal, previous_multi, previous))
     if args.seguimiento:
         lines.extend(seguimiento_lines(multi, signal))
     if args.rotacion:
