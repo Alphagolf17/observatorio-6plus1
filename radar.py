@@ -5,6 +5,8 @@ from bisect import bisect_right
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from calendario_h10 import SERIES as H10_SERIES, metadata as h10_metadata
+
 ROOT = Path('output')
 SYMBOLS = ('SPY', 'QQQ', 'SMH', 'ASML', 'AVGO')
 SERIES = ('WALCL', 'WTREGEN', 'RRPONTSYD', 'VIXCLS', 'BAMLH0A0HYM2', 'DGS10', 'DFII10', 'DTWEXBGS')
@@ -85,7 +87,15 @@ def main():
                 macro[series] = {'date': rows[-1][0], 'value': rows[-1][1],
                                  'previous_value': rows[-2][1] if len(rows) > 1 else None,
                                  'age_days': age_days(rows[-1][0])}
-                if macro[series]['age_days'] > (14 if series in ('WALCL', 'WTREGEN') else 7):
+                if series == H10_SERIES:
+                    try:
+                        collected = datetime.fromisoformat(json.loads((ROOT / 'report.json').read_text())['collected_at_utc'])
+                        _, status = h10_metadata(rows[-1][0], collected, valid.keys())
+                    except (OSError, ValueError, KeyError, TypeError):
+                        status = 'h10_calendar_unverified'
+                    if status != 'within_h10_schedule':
+                        warnings.append(f'{series}: fecha H.10 nominal no verificable ({rows[-1][0]}; {status})')
+                elif macro[series]['age_days'] > (14 if series in ('WALCL', 'WTREGEN') else 7):
                     warnings.append(f'{series}: dato potencialmente antiguo ({rows[-1][0]})')
         except (OSError, ValueError, KeyError) as exc:
             warnings.append(f'{series}: CSV inválido: {exc}')

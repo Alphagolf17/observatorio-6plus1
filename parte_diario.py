@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from calendario_radar import META, last_closed_day, session_end
+from calendario_h10 import SERIES as H10_SERIES, metadata as h10_metadata
 from preparar_publicacion import expected_session
 from universo_radar import ASSETS
 from validar_zip import (BASIS, MACRO, MARKETS, check_asset_values, day, need,
@@ -102,7 +103,22 @@ def construir(out, corte):
             continue
         need(punto["date"] == dato["last_date"] and number(punto["value"]) == number(dato["last_value"]),
              "Macro incoherente")
-        if 0 <= (captura.date() - day(punto["date"])).days <= (14 if ticker in ("WALCL", "WTREGEN") else 7):
+        if ticker == H10_SERIES:
+            with (out / f"fred_{ticker}.csv").open(encoding="utf-8-sig", newline="") as src:
+                rows = list(csv.DictReader(src))
+            dates = [r["date"] for r in rows if r["series"] == ticker and r["source"] == "FRED"]
+            need(len(dates) == len(rows) == len(set(dates)) and dates == sorted(dates)
+                 and dates[-1:] == [punto["date"]], "CSV H.10 incoherente")
+            h10, status = h10_metadata(punto["date"], captura, dates)
+            manifest = informe.get("series_manifest", {})
+            entries = [r for r in manifest.get("series", []) if r.get("id") == ticker]
+            need(manifest.get("schema_version") == 2 and len(entries) == 1
+                 and entries[0].get("release_schedule") == h10 and entries[0].get("status") == status
+                 and dato.get("h10_week_observation_dates") == sorted(set(dates) & set(h10["expected_week_dates"] or [])),
+                 "Manifiesto H.10 incoherente")
+            if status == "within_h10_schedule":
+                series.add(ticker)
+        elif 0 <= (captura.date() - day(punto["date"])).days <= (14 if ticker in ("WALCL", "WTREGEN") else 7):
             series.add(ticker)
     need(series & set(MARKETS), "No hay un solo cierre de mercado verificable")
     precios = {}
@@ -166,7 +182,8 @@ def construir(out, corte):
         if s in series:
             dato = radar["macro_latest"][s]
             lineas.append(f"- {s} · {number(dato['value']):g} · {dato['date']}")
-    lineas.extend(["", "Precios diarios de Alpha Vantage sin ajustar. GLD y BTC, y comparaciones "
+    lineas.extend(["", "DTWEXBGS: fecha exigida según calendario nominal semanal H.10, no hora observada de publicación.",
+                   "", "Precios diarios de Alpha Vantage sin ajustar. GLD y BTC, y comparaciones "
                    "ajustadas, de Yahoo. El día UTC de BTC acaba después del cierre bursátil. "
                    "Los datos macro pueden revisarse. El color no estima una probabilidad de caída.", ""])
     return sesion, tipo, "\n".join(lineas)

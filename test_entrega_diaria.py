@@ -10,11 +10,28 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import entrega_diaria as envio
+from collector import series_manifest
+from calendario_h10 import SERIES as H10_SERIES, expected as h10_expected
 from parte_diario import PARTE, REGLAS, construir, objetivo
 from preparar_publicacion import stage
 from test_seleccionar_zip import NOW, add_signal, records
 from test_validar_zip import SESSION, STAMP, sample
 from validar_zip import InvalidBundle, utc
+
+
+def h10_fixture(files, observed, *, omit=None):
+    report = files["output/report.json"]
+    report["macro"][H10_SERIES]["last_date"] = observed
+    path = f"output/fred_{H10_SERIES}.csv"
+    dates, _, _ = h10_expected(utc(report["collected_at_utc"]))
+    rows = sorted(({d for d in dates if d <= observed and d != omit} | {observed}))
+    report["macro"][H10_SERIES].update(observations=len(rows),
+        h10_week_observation_dates=sorted(set(rows) & set(dates)))
+    files[path] = "date,value,series,source\n" + "".join(f"{d},7,{H10_SERIES},FRED\n" for d in rows)
+    report["series_manifest"] = series_manifest(report)
+    radar = files["output/radar_6plus1.json"]
+    if "macro_latest" in radar:
+        radar["macro_latest"][H10_SERIES]["date"] = observed
 
 
 class Partes(unittest.TestCase):
@@ -23,6 +40,7 @@ class Partes(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name) / "trabajo"
         self.files = sample()
+        h10_fixture(self.files,"2026-11-27")
         self.multi = self.files["output/radar_multiactivo.json"]
         for fila in self.files["output/radar_6plus1.json"]["market_data"].values():
             fila["close"] = 100
@@ -56,6 +74,52 @@ class Partes(unittest.TestCase):
             with self.assertRaisesRegex(InvalidBundle, "ajeno"):
                 stage(self.root, self.root.parent / "bloqueado", utc(STAMP), diaria=True)
             p.unlink()
+
+    def test_h10_end_of_year_integral_fixture_and_stale_block(self):
+        # Shift the entire synthetic daily fixture to the 31/12 session.
+        converted = {}
+        for path, obj in self.files.items():
+            body = obj if isinstance(obj, str) else json.dumps(obj)
+            body = body.replace(STAMP,"2027-01-01T16:30:00+00:00")
+            for before, after in (("2026-12-02","2026-12-30"),
+                                  ("2026-12-03","2026-12-31"),
+                                  ("2026-12-04","2027-01-01")):
+                path, body = path.replace(before,after), body.replace(before,after)
+            converted[path] = body if isinstance(obj,str) else json.loads(body)
+        cutoff = utc("2027-01-01T16:30:00+00:00")
+        current = "2026-12-31"
+        # Fixture macro dates except H.10 are nearby and intentionally synthetic;
+        # use 30/12 for all, H.10 observed date documented independently.
+        def write(observed, omit=None):
+            h10_fixture(converted, observed, omit=omit)
+            for path, obj in converted.items():
+                target = self.root / path
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_text(obj if isinstance(obj,str) else json.dumps(obj))
+            session,kind,text = construir(self.root/"output",cutoff)
+            self.assertEqual(session,current)
+            (self.root/"output"/PARTE).write_text(text)
+            return kind,text
+        kind,text = write("2026-12-24")
+        self.assertEqual(kind,"completo")
+        self.assertIn("20/20 referencias · 13/13 series",text)
+        self.assertEqual(stage(self.root,self.root.parent/"h10-valid",cutoff,diaria=True)["session"],current)
+        for day,omit in (("2026-12-23",None),("2026-12-31",None),("2027-01-02",None),
+                         ("2026-12-24","2026-12-22")):
+            kind,text = write(day,omit)
+            self.assertEqual(kind,"parcial")
+            self.assertIn("20/20 referencias · 12/13 series",text)
+            self.assertIn("Semáforo verde",text)
+            with self.assertRaises(InvalidBundle):
+                stage(self.root,self.root.parent/"h10-block",cutoff,diaria=True)
+            self.assertFalse((self.root.parent/"h10-block").exists())
+        # A claimed full week cannot hide a missing CSV day at the ZIP gate.
+        write("2026-12-24")
+        p = self.root / f"output/fred_{H10_SERIES}.csv"
+        p.write_text("".join(line for line in p.read_text().splitlines(keepends=True)
+                             if not line.startswith("2026-12-22,")))
+        with self.assertRaisesRegex(InvalidBundle,"Lote H.10 incompleto"):
+            stage(self.root,self.root.parent/"h10-block",cutoff,diaria=True)
 
     def test_btc_y_cibr_no_tiran_el_color_ni_autorizan_zip_oficial(self):
         self.multi["assets"] = [f for f in self.multi["assets"] if f["symbol"] not in ("BTC-USD", "CIBR")]
