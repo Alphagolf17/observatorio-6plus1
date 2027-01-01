@@ -603,3 +603,17 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   mismos_flujos_y_saldo_inicial certificados. PR46 calcula ambos XIRR ACT/365;
   no re-simula ni autentica el terminal hipotético; sin TWR o riesgo ajustado.
   Abstención si falta identidad, conciliación o comparabilidad. Solo stdout privado.
+
+- **Rotación local opcional en informe de archivo (01/01/2027):**
+  `python informe_diario.py --archivo --rotacion`, reutiliza cálculo
+  de `analisis_rotacion.py` sin guardar artefactos. Corta en la última
+  fotografía completa del informe, exige identidad del mapa de activos,
+  universo/base y fechas coherentes; no usa archivos futuros. Las
+  parciales no son referencia completa y rompen rachas. CLI real contra
+  33 fotografías archivadas exactas a main 8fd83cb (32 completas),
+  30/12 vs 29/12, 20/20 comunes: CIBR +23,72 pp (puesto 1),
+  FXI +1,89 (mejora 6 puestos), SMH −5,18 (pierde 4), BTC −15,29 (20).
+  Comparación real de salida JSON/MD del escritor existente antes/después
+  idéntica (salvo fecha de generación). Persistencia de signo en fotos,
+  no sesiones, ventanas solapadas, sin flujos ni señal. Abstención si
+  falta comparación compatible, panel separado sin red ni --diario.

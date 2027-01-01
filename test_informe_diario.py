@@ -710,3 +710,52 @@ class DailyTests(unittest.TestCase):
              patch.object(report,"private_mwr_lines") as panel:
             report.main()
             panel.assert_not_called()
+
+    def test_rotation_archive_offline_cut_and_abstention(self):
+        import io
+        import copy
+        with tempfile.TemporaryDirectory() as where:
+            root = Path(where)
+            for row in self.multi["assets"]:
+                row["name"] = row["symbol"]
+            older = copy.deepcopy(self.multi)
+            prior = "2026-12-02"
+            older["reference_close_date"] = prior
+            for row in older["assets"]:
+                row["date"] = prior
+            (root / f"clasificacion_{prior}.json").write_text(json.dumps(older))
+            current = root / f"clasificacion_{SESSION}.json"
+            current.write_text(json.dumps(self.multi))
+            (root / "clasificacion_2026-12-04.json").write_text("future corrupt ignored")
+            def execute(*extra):
+                with patch("sys.argv",["informe_diario.py","--archivo",*extra]), \
+                     patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                     patch.object(report,"HISTORY",root), \
+                     patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                     patch.object(report,"context",side_effect=AssertionError("no network")), \
+                     patch("analisis_rotacion.save_json",side_effect=AssertionError("no write")):
+                    report.main()
+                return stdout.getvalue()
+            result = execute("--rotacion")
+            self.assertIn("20/20 activos del",result)
+            self.assertIn("20/20 comunes",result)
+            self.assertIn("2 fotografías hasta el corte",result)
+            self.assertIn("no flujos de capital ni señal",result)
+            self.assertIn("| Líder |",result)
+            self.assertIn("| Rezagado |",result)
+            self.assertNotIn("Rotación relativa · fotografías archivadas",execute())
+            corrupt = copy.deepcopy(self.multi)
+            corrupt["assets"][0]["relative_vs_spy_pp"]["20"] = float("nan")
+            current.write_text(json.dumps(corrupt))
+            result = execute("--rotacion")
+            self.assertIn("Rotación archivada sin verificar",result)
+            self.assertIn("Semáforo **amarillo**",result)
+            current.write_text(json.dumps(self.multi))
+            (root / f"clasificacion_{prior}.json").unlink()
+            self.assertIn("Rotación archivada sin verificar",execute("--rotacion"))
+
+    def test_rotation_forbidden_production_modes(self):
+        for mode in ("--diario","--incidencia"):
+            with patch("sys.argv",["informe_diario.py",mode,"--rotacion"]), \
+                 self.assertRaises(SystemExit):
+                report.main()

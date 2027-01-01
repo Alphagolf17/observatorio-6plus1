@@ -28,12 +28,15 @@ def save_json(path, data):
     )
 
 
-def load_snapshots():
+def load_snapshots(*, history=None, through=None, universe=None, price_basis=None):
+    history = HISTORY if history is None else history
     snapshots = {}
 
     for path in sorted(
-        HISTORY.glob("clasificacion_????-??-??.json")
+        history.glob("clasificacion_????-??-??.json")
     ):
+        if through is not None and path.stem[-10:] > through:
+            continue
         data = json.loads(
             path.read_text(encoding="utf-8")
         )
@@ -74,6 +77,16 @@ def load_snapshots():
                 f"Fechas desalineadas: {day}"
             )
 
+        if universe is not None:
+            import math
+            from datetime import date
+            if (date.fromisoformat(day).isoformat() != day
+                    or data.get("price_basis") != price_basis or not price_basis
+                    or not set(symbols) <= set(universe) or coverage is None
+                    or any(type(a["relative_vs_spy_pp"][str(n)]) not in (int, float)
+                           or not math.isfinite(a["relative_vs_spy_pp"][str(n)])
+                           for a in assets for n in (5, 20, 60))):
+                raise ValueError(f"Universo o relativos incoherentes: {day}")
         snapshots[day] = {
             a["symbol"]: a for a in assets
         }
@@ -159,11 +172,10 @@ def classify(asset):
     return "mixto"
 
 
-def main():
-    snapshots = load_snapshots()
-
+def build_report(snapshots):
+    """Calcula el informe sin escribir ni consultar proveedores."""
     if not snapshots:
-        raise SystemExit(
+        raise ValueError(
             "No hay fotografias multiactivo"
         )
 
@@ -264,7 +276,6 @@ def main():
 
     results.sort(key=lambda a: a["rank_20"])
 
-    enough_for_changes = comparison["status"] == "available"
     enough_for_persistence = (
         len(dates) >= PERSISTENCE_DAYS
         and all(len(snapshots[d]) == EXPECTED_COVERAGE for d in dates[-PERSISTENCE_DAYS:])
@@ -306,16 +317,22 @@ def main():
         ],
     }
 
-    save_json(
-        OUT / "analisis_rotacion.json",
-        report,
-    )
+    return report
 
+
+def markdown(report):
+    latest_date = report["reference_close_date"]
+    previous_date = report["previous_close_date"]
+    skipped_partial = report["excluded_partial_reference_dates"]
+    comparison = report["rank_comparison"]
+    results = report["assets"]
+    enough_for_changes = report["comparison_status"] == "available"
+    enough_for_persistence = report["persistence_status"] == "available"
     lines = [
         "# Analisis de rotacion 6+1",
         "",
         f"Ultimo cierre: {latest_date}",
-        f"Fotografias disponibles: {len(dates)}",
+        f"Fotografias disponibles: {report['snapshots_available']}",
         f"Foto actual: {report['current_snapshot_status']}; referencia completa anterior: {previous_date or 'ninguna'}.",
         f"Parciales omitidas entre ambas: {', '.join(skipped_partial) or 'ninguna'}.",
         "",
@@ -355,6 +372,16 @@ def main():
             "Persistencia: datos insuficientes.",
         ])
 
+    return lines
+
+
+def main():
+    snapshots = load_snapshots()
+    if not snapshots:
+        raise SystemExit("No hay fotografias multiactivo")
+    report = build_report(snapshots)
+    save_json(OUT / "analisis_rotacion.json", report)
+    lines = markdown(report)
     (OUT / "analisis_rotacion.md").write_text(
         "\n".join(lines) + "\n",
         encoding="utf-8",
@@ -362,8 +389,8 @@ def main():
 
     print(
         f"Analisis de rotacion generado: "
-        f"{len(results)} activos; "
-        f"{len(dates)} fotografias"
+        f"{len(report['assets'])} activos; "
+        f"{report['snapshots_available']} fotografias"
     )
 
 
