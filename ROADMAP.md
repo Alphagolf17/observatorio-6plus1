@@ -680,3 +680,14 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   31/12 prematuro, 02/01 futuro y hueco interior 22/12 parciales bloqueados; semáforo intacto.
   Pruebas stage diaria en CI aislada. No equivale a recuperación real;
   requiere próxima ejecución programada para validar producción.
+
+- **Panel macro alineado con H.10 (01/01/2027):** reutiliza
+  `calendario_h10.expected` en la fecha UTC de generación de cada
+  fotografía, sin aplicar umbral genérico de 7 días a DTWEXBGS.
+  Si última fecha nominal no coincide o calendario no acreditado,
+  no compara. Foto aislada no demuestra lote completo ni publicación;
+  el ZIP v2 verifica ese lote por separado. CLI real del archivo
+  30→31/12 sobre main cdd0a14: 5 novedades, 3 iguales/0 incompatibles
+  (DTWEXBGS 24/12 sin novedad pese 8 días naturales).
+  Prueba frontera 04/01 21:15 UTC y abstención, sin cambio en reglas
+  del resto de macro, gate, ZIP, semáforo o workflow.
