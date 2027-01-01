@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 import io
 
-from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate, sma_crossings, relative_crossings
+from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate, sma_crossings, relative_crossings, recovery_confirmations
 
 
 class CorrectionTest(TestCase):
@@ -97,3 +97,39 @@ class CorrectionTest(TestCase):
         self.assertEqual(r["alert_episode_starts"],[])
         with self.assertRaises(ValueError):
             evaluate(spy, detector="relative20")
+
+    def test_recovery_episode_strict_breakout_once_and_no_same_close(self):
+        days = [date(2016,1,1)+timedelta(days=i) for i in range(75)]
+        closes = [100]*64 + [90,89,92,90,90,90,90,90,91,92,93]
+        bars = {d:(100,c) for d,c in zip(days,closes)}
+        signals, episodes = recovery_confirmations(days,bars)
+        self.assertIs(signals[days[64]],False)
+        self.assertIs(signals[days[67]],False)  # second cross ignored
+        self.assertIs(signals[days[72]],True)
+        self.assertIs(signals[days[73]],False)
+        self.assertEqual(len(episodes),1)
+        self.assertEqual(episodes[0]["confirmation"],days[72].isoformat())
+
+    def test_recovery_expiration_and_gap(self):
+        days = [date(2016,1,1)+timedelta(days=i) for i in range(90)]
+        closes = [100]*64 + [90]*21 + [91]*5
+        bars = {d:(100,c) for d,c in zip(days,closes)}
+        signals, episodes = recovery_confirmations(days,bars)
+        self.assertEqual(episodes[0]["status"],"expired")
+        self.assertFalse(any(s is True for s in signals.values()))
+        bars.pop(days[70])
+        signals, episodes = recovery_confirmations(days,bars)
+        self.assertEqual(episodes[0]["status"],"gap")
+        self.assertIsNone(signals[days[71]])
+
+    def test_recovery_baseline_uses_same_cohort_and_default_preserved(self):
+        days = calendar(warmup=True)
+        spy = {d:(100,100) for d in days}
+        r = evaluate(spy,detector="recovery5")
+        self.assertEqual(r["valid_count"],734)
+        self.assertEqual(r["baseline_correction"]["valid_count"],734)
+        self.assertEqual(r["matrix"],r["baseline_correction"]["matrix"])
+        self.assertEqual(r["episodes"],[])
+        self.assertEqual(evaluate(spy)["valid_count"],670)
+        with self.assertRaises(ValueError):
+            evaluate(spy,"QQQ",detector="recovery5")

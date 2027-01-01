@@ -410,3 +410,47 @@ solapamiento y máximo 35 ventanas disjuntas en cohorte válida
 (no independencia). Resultado negativo: no cumple criterio previo,
 no promover ni ajustar umbrales en la misma muestra. Descriptivo,
 no precios ejecutables, PIT, causalidad ni probabilidades.
+
+### H-REG-REC-001 · confirmación de recuperación (01/01/2027)
+
+Protocolo previo al cálculo: SPY ajustado USD (proxy), 2016 calentamiento,
+2017–19 cohorte íntegra, reserva 2020+ intacta. Primera transición de
+no-caída a cierre <=90% máximo de 63 cierres previos; reutiliza
+first_crossings, estado desconocido tras hueco y hasta dos estados
+consecutivos definidos. En cada cruce sin episodio activo se abre
+un episodio al cierre t (no alerta en t); en t+1..t+20 sesiones del
+calendario, primera superación estricta del máximo de cinco cierres
+previos t−5..t−1 confirma una única alerta. Cruces adicionales durante
+espera se ignoran incluso el día de confirmación o vencimiento; la
+ventana caduca tras comprobar t+20, nuevo episodio solo por nuevo
+cruce posterior. Un cierre ausente/inválido aborta, reinicia calentamiento
+y deja fechas sin clasificación hasta que vuelvan a existir dos estados;
+una ventana truncada queda incompleta. Se permite episodio iniciado
+en warmup con confirmación en cohorte (no alertas de warmup evaluadas).
+Misma etiqueta recuperación +5% antes −5%, H20 cierres desde apertura
+teórica siguiente; sin precios ejecutables. Comparar matriz, precisión,
+omisiones y prevalencia frente al aviso inmediato first_crossings con
+mismo calentamiento/cohorte y etiquetas. Criterio descriptivo previo:
+precisión al menos prevalencia y superior a alerta directa para considerar
+información incremental, reportando omisiones y episodios; poca muestra
+impide validación. Una regla fija nueva, una referencia no ajustada; no
+optimizar, no inferir causalidad ni independencia. Reutiliza calendario,
+precios y etiquetas anteriores. Reproducción:
+`python experimento_correccion_spy.py --prices <SPY CSV> --detector recovery5`.
+
+Resultado: snapshot SPY ajustado del 19/12, 1006 filas hasta 31/12/2019
+(SHA256 CSV truncado 05005f157836cc447fc814a3f067045883f1e791f5d4684a2d0c22dfe62c2789).
+252/252 calentamiento y 754/754 cohorte, 734 fechas válidas, 20
+sin maduración. Dos episodios, ambos confirmados: 08/02 → 14/02/2018
+(neither); 14/12 → 31/12/2018 (recovery_only). No expirados, huecos
+ni incompletos. Tanto confirmación como alerta inmediata del cruce tienen
+1 TP/1 FP/665 TN/67 FN; precisión 50% vs prevalencia 68/734=9,2643%;
+omisiones 67/68=98,5294%. Sin alerta: 666 TN/68 FN. Un grupo solapado
+y máximo 35 ventanas disjuntas; esto no acredita independencia.
+La confirmación cambia qué episodio acierta (primera alerta directa
+08/02 recovery_only, segunda 14/12 adverse_only), no mejora precisión
+ni omisiones. Resultado negativo para información incremental según
+criterio previo; n=2 insuficiente para certificar utilidad y no se
+promueve a producción. Una hipótesis nueva, dos reglas comparadas
+en el mismo periodo ya explorado. No prueba rentabilidad, PIT, precios
+ejecutables, costes o causalidad.
