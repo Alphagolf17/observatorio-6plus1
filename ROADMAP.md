@@ -691,3 +691,18 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   (DTWEXBGS 24/12 sin novedad pese 8 días naturales).
   Prueba frontera 04/01 21:15 UTC y abstención, sin cambio en reglas
   del resto de macro, gate, ZIP, semáforo o workflow.
+
+- **Replay de eventos local (02/01/2027):**
+  `python informe_diario.py --archivo --evento ejemplo_aranceles_20250409.json`
+  reutiliza `estudio_eventos.medir`, un JSON por invocación.
+  Coteja foto/registro y excluye evento o marca posterior al primer sello
+  radar/multiactivo/registro; si falta sello o marcas incompatibles, abstiene
+  sin afectar el informe. Muestra clase, reloj UTC declarado, referencia,
+  marcas comparables, fuentes declaradas (sin parámetros), reacción y
+  tramos disponibles. Caso archivado exacto: anuncio 09/04/2025,
+  reacción SP500 +9,515%, previo −12,135%, control −3,461%, acumulado
+  +5,725%. Documento oficial GovInfo DCPD-202500452 confirma fecha y clase,
+  no acredita hora exacta; marcas y hora del JSON local no autenticadas.
+  No es disponibilidad PIT, ejecución, causalidad ni señal; sin
+  consultar red, escribir artefactos, o activar diario. Tres focales
+  (dos nuevas), CLI real con foto31/12/2026 y cuatro blobs cotejados.
