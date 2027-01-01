@@ -1273,5 +1273,22 @@
     "smh_minus_spy_pp": 0.7686,
     "method": "primer cierre NY posterior al instante de registro, luego h sesiones",
     "limitations": "Sin dividendos, costes ni ejecución. Ventanas potencialmente solapadas."
+  },
+  "2026-12-01_20": {
+    "evaluation_version": 2,
+    "signal_date": "2026-12-01",
+    "recorded_at_utc": "2026-12-02T18:28:41.059206+00:00",
+    "entry_date": "2026-12-02",
+    "evaluation_date": "2026-12-31",
+    "horizon_sessions": 20,
+    "returns_pct_unadjusted": {
+      "SPY": -2.0911,
+      "QQQ": -0.5613,
+      "SMH": -5.3533
+    },
+    "qqq_minus_spy_pp": 1.5298,
+    "smh_minus_spy_pp": -3.2622,
+    "method": "primer cierre NY posterior al instante de registro, luego h sesiones",
+    "limitations": "Sin dividendos, costes ni ejecución. Ventanas potencialmente solapadas."
   }
 }
