@@ -2,7 +2,7 @@
 import argparse
 import hashlib
 import json
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from registro_senales import HORIZONS, RESULTS_V2, closing_window
@@ -120,7 +120,30 @@ def _cobertura(photos, outcomes, horizon):
     }
 
 
-def auditar(path, *, anterior=None, horizonte=None, version=None):
+def _cobertura_sesiones(photos):
+    """Fechas de fotografía, no fechas de captura ni cobertura de contenidos."""
+    from calendario_radar import FERIADOS, NYSE, session_end
+    first, last = _date(min(photos)), _date(max(photos))
+    missing_years = [year for year in range(first.year, last.year + 1) if year not in FERIADOS]
+    if missing_years:
+        return {"estado": "calendario_no_verificado", "anios_sin_calendario": missing_years}
+    dates = (first + timedelta(days=i) for i in range((last-first).days + 1))
+    expected = {day.isoformat() for day in dates if session_end("SPY", day) is not None}
+    registered = set(photos)
+    return {
+        "estado": "disponible", "desde": first.isoformat(), "hasta": last.isoformat(),
+        "instrumento": "SPY", "plaza_mic": "ARCX", "fuente_calendario": NYSE,
+        "sesiones_esperadas": len(expected), "sesiones_con_foto": len(expected & registered),
+        "sesiones_ausentes_count": len(expected - registered),
+        "sesiones_ausentes": sorted(expected - registered),
+        "fotos_fuera_calendario_count": len(registered - expected),
+        "fotos_fuera_calendario": sorted(registered - expected),
+        "alcance": "Fecha de fotografía registrada; no acredita contenido completo, "
+                   "puntualidad, publicación ni señal.",
+    }
+
+
+def auditar(path, *, anterior=None, horizonte=None, version=None, sesiones=False):
     """Contrasta fechas y pertenencia; opcionalmente compara una copia anterior fiable.
 
     Se permite añadir registros, no eliminar ni reescribir los ya observados.
@@ -166,6 +189,7 @@ def auditar(path, *, anterior=None, horizonte=None, version=None):
         "fotografias_anteriores": len(old_photos),
         "resultados_anteriores": len(old_outcomes),
         "errores": errors,
+        **({"cobertura_sesiones": None if errors else _cobertura_sesiones(photos)} if sesiones else {}),
         **({"cobertura_semaforo": None if errors else _cobertura(photos, outcomes, horizonte)}
            if horizonte is not None else {}),
     }
@@ -177,8 +201,9 @@ def main():
     parser.add_argument("--anterior", type=Path, help="registro extraído de un commit anterior fiable")
     parser.add_argument("--horizonte", type=int, choices=HORIZONS, help="audita cobertura sin medir retornos")
     parser.add_argument("--version", type=int, choices=(1, 2), help="por defecto v2 cuando existe")
+    parser.add_argument("--sesiones", action="store_true", help="cobertura de fechas del calendario SPY verificado")
     args = parser.parse_args()
-    result = auditar(args.registro, anterior=args.anterior, horizonte=args.horizonte, version=args.version)
+    result = auditar(args.registro, anterior=args.anterior, horizonte=args.horizonte, version=args.version, sesiones=args.sesiones)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0 if result["ok"] else 1
 
