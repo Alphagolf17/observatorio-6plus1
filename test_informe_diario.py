@@ -940,3 +940,56 @@ class DailyTests(unittest.TestCase):
              patch.object(report,"private_thesis_lines") as panel:
             report.main()
             panel.assert_not_called()
+
+    def test_analyst_panel_uses_local_register_and_cuts_future(self):
+        import io
+        from registro_analistas import informe
+        base = dict(analista="cava",url="https://youtu.be/example1234?t=10",
+                    titulo="Solo metadato",publicado_en="2026-12-03T08:00:00Z",
+                    capturado_en="2026-12-03T09:00:00Z",evidencia="solo_metadatos")
+        later = dict(base,capturado_en="2026-12-03T11:00:00Z",evidencia="subtitulos_revisados",
+                     tesis="Paráfrasis futura",segundo=125)
+        dated = dict(base,analista="pizarra",url="https://news.lapizarradeandres.com/p/ejemplo",
+                     evidencia="texto_autor_revisado",tesis="Paráfrasis declarada")
+        undated = dict(base,url="https://youtu.be/another1234",publicado_en=None,
+                       evidencia="subtitulos_revisados",tesis="Tesis no fechada",segundo=10)
+        rows=[base,later,dated,undated]
+        def execute(cut="2026-12-03T10:00:00Z",enable=True):
+            argv=["informe_diario.py","--archivo"]
+            if enable: argv += ["--analistas","local.ndjson","--analistas-as-of",cut]
+            with patch("sys.argv",argv), \
+                 patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                 patch.object(Path,"read_text",return_value="\n".join(map(json.dumps,rows))), \
+                 patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                 patch("registro_analistas.informe",wraps=informe) as spy, \
+                 patch.object(report,"context",side_effect=AssertionError("no red")):
+                report.main()
+                return stdout.getvalue(),spy.call_count
+        result,calls=execute()
+        self.assertEqual(calls,1)
+        for frag in ("corte explícito UTC 2026-12-03T10:00:00+00:00",
+                     "José Luis Cava: solo metadatos",
+                     "La Pizarra de Andrés: tesis con evidencia declarada",
+                     "Publicaciones fechadas registradas: 2",
+                     "Capturas con publicación no verificada: 1",
+                     "Paráfrasis declarada","no cuentan como novedad ni tesis"):
+            self.assertIn(frag,result)
+        for frag in ("Paráfrasis futura","Tesis no fechada","local.ndjson","?t=10"):
+            self.assertNotIn(frag,result)
+        self.assertIn("Paráfrasis futura",execute("2026-12-03T12:00:00Z")[0])
+        self.assertNotIn("Analistas ·",execute(enable=False)[0])
+        for cut in ("2099-12-03T10:00:00Z","2026-12-03T10:00:00"):
+            result,calls=execute(cut)
+            self.assertIn("Registro local de analistas sin verificar",result)
+            self.assertIn("Semáforo **amarillo**",result)
+            self.assertEqual(calls,0)
+        rows.append(dict(base,tesis="No inferir tesis"))
+        self.assertIn("Registro local de analistas sin verificar",execute()[0])
+
+    def test_analyst_panel_requires_both_options_and_archive(self):
+        for args in (["--archivo","--analistas","local.ndjson"],
+                     ["--archivo","--analistas-as-of","2026-12-03T10:00:00Z"],
+                     ["--diario","--analistas","local.ndjson","--analistas-as-of","2026-12-03T10:00:00Z"],
+                     ["--incidencia","--analistas","local.ndjson","--analistas-as-of","2026-12-03T10:00:00Z"]):
+            with patch("sys.argv",["informe_diario.py",*args]),self.assertRaises(SystemExit):
+                report.main()

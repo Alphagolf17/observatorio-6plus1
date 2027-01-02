@@ -713,3 +713,17 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   ID/huella, carril y condiciones, evidencia conocida, calidad de precio,
   concentración, revisión y estado; abstención si inválida. Sin confirmar
   publicación ni veracidad, puntuación, señal u orden; solo stdout local.
+
+- **Panel de analistas local (02/01/2027):** `python informe_diario.py
+  --archivo --analistas <NDJSON> --analistas-as-of <ISO con zona>`,
+  reutiliza `registro_analistas.informe` (ventana fija 3 días).
+  Corte explícito no futuro separado del archivo, cobertura por analista,
+  captura/publicación declarada, enlaces y evidencia. Títulos sin tesis;
+  si no se acredita hora de publicación no cuenta como novedad ni tesis.
+  CLI real foto31/12/2026, corte 02/01/2027 05:04:29 UTC: metadato
+  público del vídeo de Cava https://www.youtube.com/watch?v=L_q7QbxBYhg
+  (resultado YouTube indica día 27/11, hora exacta no acreditada;
+  recogida de metadatos de búsqueda, no transcripción). 0 publicaciones
+  fechadas, 1 captura sin fecha verificada, no ausencia real de publicaciones.
+  Replay solo en memoria; no guardar registro privado ni atribuir tesis.
+  Tres pruebas focales (dos nuevas); no red en CLI, ZIP, semáforo o workflow.
