@@ -752,3 +752,18 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   valida señal ni anticipación de noticias. Regla registrada antes
   del cálculo, sin consultar noticias ni tocar reserva, semáforo,
   ZIP, flujo diario. Ver HIPOTESIS_EXPERIMENTOS.
+
+- **Petróleo spot EIA manual (02/01/2027):** `python energia_eia.py`,
+  dos peticiones HTTPS acotadas a series diarias RWTC (WTI Cushing)
+  y RBRTE (Brent Europe): https://www.eia.gov/dnav/pet/hist/RWTCD.htm
+  y https://www.eia.gov/dnav/pet/hist/RBRTED.htm .
+  Identidad, unidad USD/barril y cabecera diaria cotejadas, semanas
+  y fechas exactas, duplicados/ausencias/futuras inválidas; dos
+  observaciones reales por serie, separación en días y captura UTC.
+  Contraste CLI real 02/01 14:07 UTC: 2/2, ambas últimas fecha29/12,
+  WTI previa28/12, Brent previa24/12; release página30/12 sin hora
+  ni disponibilidad por dato. Diferencia Brent−WTI solo última fecha
+  igual, sin afirmar simultaneidad. No futuros, intradía, ETF XLE,
+  flujos, causalidad ni señal. Tres tests focales. Consulta efímera:
+  https://www.eia.gov/about/copyrights_reuse.php exceptúa material de
+  terceros; no copiar tablas/valores ni activar ZIP/workflow.
