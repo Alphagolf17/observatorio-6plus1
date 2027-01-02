@@ -918,6 +918,30 @@ def analyst_lines(path, as_of, reference):
         return ["", "Registro local de analistas sin verificar: entrada o corte incompatible."]
 
 
+def volatility_term_lines(paths, reference):
+    """Índices Cboe declarados por llamante; solo cierres de la fotografía."""
+    import csv
+    from volatilidad_plazos import comparar_archivos
+    try:
+        session = date.fromisoformat(reference)
+        if session.isoformat() != reference:
+            raise ValueError("Fecha incompatible")
+        result = comparar_archivos(paths[0], paths[1], session)
+        lines = ["", "## Volatilidad por plazos SPX · entrada local", "",
+                 f"Sesión exacta {result['sesion']} · {result['unidad']}.",
+                 f"VIX (30 días): {result['vix_30d']} · VIX3M (93 días): {result['vix3m_93d']}.",
+                 f"VIX3M − VIX: {result['vix3m_menos_vix']} puntos · pendiente {result['pendiente']}.",
+                 f"Formato de referencia: {result['fuente_formato']}.",
+                 "Ficheros distintos, identidad VIX/VIX3M en el orden declarado por quien los aporta; "
+                 "la cabecera no autentica cada índice. Cierres de la misma sesión, no prueba "
+                 "simultaneidad exacta ni hora de publicación. Independiente de VIXCLS FRED "
+                 "y su fecha de observación. Índices de volatilidad implícita, no futuros VIX, "
+                 "probabilidad ni señal. No consulta, escribe o redistribuye tablas."]
+        return lines
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ArithmeticError, csv.Error):
+        return ["", "Volatilidad por plazos local sin verificar: entrada incompatible o falta un cierre de la sesión."]
+
+
 def rotation_lines(multi):
     """Diagnóstico local reutilizando el ranking histórico, sin generar artefactos."""
     from analisis_rotacion import load_snapshots, build_report
@@ -1027,7 +1051,11 @@ def main():
     parser.add_argument("--evento", type=Path, action="append", metavar="JSON", help="replay local de un evento, solo --archivo")
     parser.add_argument("--analistas", type=Path, metavar="NDJSON", help="registro local de analistas, solo --archivo")
     parser.add_argument("--analistas-as-of", help="corte ISO con zona explícito, requiere --analistas")
+    parser.add_argument("--volatilidad-plazos", type=Path, nargs=2, action="append", metavar=("VIX_CSV","VIX3M_CSV"),
+                        help="dos CSV Cboe locales, solo --archivo")
     args = parser.parse_args()
+    if args.volatilidad_plazos and (not args.archivo or len(args.volatilidad_plazos) != 1):
+        parser.error("--volatilidad-plazos solo admite dos CSV con --archivo")
     if bool(args.analistas) != bool(args.analistas_as_of) or (args.analistas and not args.archivo):
         parser.error("--analistas y --analistas-as-of requieren ambos argumentos y --archivo")
     if bool(args.tesis) != bool(args.tesis_as_of) or (args.tesis and not args.archivo):
@@ -1073,6 +1101,8 @@ def main():
         lines.extend(event_lines(args.evento[0], multi, signal))
     if args.analistas:
         lines.extend(analyst_lines(args.analistas, args.analistas_as_of, multi["reference_close_date"]))
+    if args.volatilidad_plazos:
+        lines.extend(volatility_term_lines(args.volatilidad_plazos[0], multi["reference_close_date"]))
     if args.seguimiento:
         lines.extend(seguimiento_lines(multi, signal))
     if args.rotacion:
