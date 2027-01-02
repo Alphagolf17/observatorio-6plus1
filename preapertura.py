@@ -18,16 +18,18 @@ SYMBOLS = {
 }
 
 
-def fetch(symbol):
+def fetch(symbol, *, since=None):
+    period = "range=5d" if since is None else (
+        f"period1={int(since.timestamp())}&period2={int(datetime.now(timezone.utc).timestamp())}")
     url = ("https://query1.finance.yahoo.com/v8/finance/chart/" + quote(symbol, safe="")
-           + "?interval=5m&range=5d&includePrePost=true")
+           + "?interval=5m&" + period + "&includePrePost=true")
     req = Request(url, headers={"User-Agent": "Observatorio6plus1/1.0"})
-    with urlopen(req, timeout=4) as response:
-        return json.loads(response.read(1_000_000))
+    with urlopen(req, timeout=4 if since is None else 9) as response:
+        return json.loads(response.read(1_000_000 if since is None else 2_500_000))
 
 
-def movement(data, symbol, now):
-    """Exigir barras completas y contiguas. Nunca saltar una pausa de negociación."""
+def closed_bars(data, symbol, now):
+    """Prefijo con cierre acreditado por una marca posterior del proveedor."""
     chart = data["chart"]
     if chart.get("error"):
         return None
@@ -51,6 +53,15 @@ def movement(data, symbol, now):
         previous = stamp
         if stamp + 300 <= provider_cutoff:
             bars.append((stamp, value))
+    return bars
+
+
+def movement(data, symbol, now):
+    """Exigir barras completas y contiguas. Nunca saltar una pausa de negociación."""
+    bars = closed_bars(data, symbol, now)
+    if not bars:
+        return None
+    cutoff = now.timestamp()
     bars = bars[-13:]
     if len(bars) != 13 or cutoff - bars[-1][0] > 1800:
         return None

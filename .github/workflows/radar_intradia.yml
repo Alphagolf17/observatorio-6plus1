@@ -1,0 +1,69 @@
+name: Radar intradía en sombra
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '3,18,33,48 * * * *'
+  push:
+    branches: [main, validacion/6plus1-intradia-117]
+    paths:
+      - .github/workflows/radar_intradia.yml
+      - radar_intradia.py
+      - registro_intradia.py
+      - contexto_intradia.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intradia-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ensayo:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verificar detector y medir cobertura sin escribir en el registro
+        run: |
+          python -m unittest test_preapertura test_intradia
+          python registro_intradia.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+  observar:
+    if: >-
+      github.repository == 'Alphagolf17/observatorio-6plus1' &&
+      github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Recuperar la bitácora aislada
+        run: |
+          git clone --single-branch --branch estado-intradia --depth 1 \
+            "https://github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/estado"
+      - name: Registrar observaciones sin credenciales ni mensajería
+        run: |
+          python registro_intradia.py --registro "$RUNNER_TEMP/estado/intradia" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Actualizar solo estado-intradia sin forzar ni reescribir
+        working-directory: ${{ runner.temp }}/estado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- intradia/ultimo.json 'intradia/*.jsonl'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -qm "Captura intradía ${GITHUB_RUN_ID} (${GITHUB_SHA:0:8})"
+          git -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' \
+            push origin HEAD:refs/heads/estado-intradia
