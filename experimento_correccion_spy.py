@@ -5,6 +5,7 @@ import json
 from datetime import date, timedelta
 from math import isfinite, fsum
 from pathlib import Path
+from statistics import median
 
 from lab_trajectory import trajectory_label
 from lab_detector_audit import audit_detector
@@ -34,7 +35,7 @@ def calendar(*, warmup=False):
 SYMBOLS = ("SPY", "QQQ")
 
 
-def load_bars(path, symbol="SPY", *, warmup=False):
+def load_bars(path, symbol="SPY", *, warmup=False, volumes=None):
     if symbol not in SYMBOLS:
         raise ValueError("Símbolo no admitido")
     bars = {}
@@ -56,6 +57,12 @@ def load_bars(path, symbol="SPY", *, warmup=False):
                 bars[d] = (float(row["open"]), float(row["close"]))
             except (TypeError, ValueError):
                 bars[d] = (None, None)
+            if volumes is not None:
+                try:
+                    v = float(row["volume"])
+                except (KeyError, TypeError, ValueError):
+                    v = None
+                volumes[d] = v if v is not None and isfinite(v) and v > 0 else None
     if set(bars) - set(calendar(warmup=warmup)):
         raise ValueError("Fechas de mercado fuera del calendario cotejado")
     return bars
@@ -156,7 +163,23 @@ def relative_crossings(sessions, spy, qqq):
     return signals
 
 
-def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
+def volume_comparison(sessions, bars, volumes):
+    """Cohorte común: 20 volúmenes previos consecutivos y el actual, cierre previo."""
+    trailing, previous, baseline, candidate = [], None, {}, {}
+    for d in sessions:
+        close = bars.get(d, (None, None))[1]
+        volume = volumes.get(d)
+        valid_close = close is not None and isfinite(close) and close > 0
+        valid_volume = volume is not None and isfinite(volume) and volume > 0
+        eligible = valid_close and valid_volume and previous is not None and len(trailing) == 20
+        baseline[d] = close <= .99 * previous if eligible else None
+        candidate[d] = (baseline[d] and volume >= 1.5 * median(trailing)) if eligible else None
+        previous = close if valid_close else None
+        trailing = (trailing + [volume])[-20:] if valid_volume and valid_close else []
+    return baseline, candidate
+
+
+def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None, volumes=None):
     if symbol not in SYMBOLS:
         raise ValueError("Símbolo no admitido")
     sessions = calendar()
@@ -181,6 +204,13 @@ def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
         baseline = first_crossings(warm_sessions, bars)
         baseline = {d: baseline[d] for d in sessions}
         objective = "recovery_before_adverse_at_closes"
+    elif detector == "volume20":
+        if symbol != "SPY" or volumes is None:
+            raise ValueError("Ensayo volumen requiere SPY y volumen del mismo archivo")
+        base_signals, signals = volume_comparison(calendar(warmup=True), bars, volumes)
+        baseline = {d: base_signals[d] for d in sessions}
+        signals = {d: signals[d] for d in sessions}
+        objective = "adverse_before_recovery_at_closes"
     elif detector == "correction":
         signals = first_crossings(sessions, bars)
         objective = "recovery_before_adverse_at_closes"
@@ -188,7 +218,7 @@ def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
         raise ValueError("Detector desconocido")
     labels = {d: trajectory_label(d, sessions, bars, **PARAMS) for d in sessions}
     result = audit_detector(symbol, sessions, signals, labels, objective=objective, **PARAMS)
-    if detector in ("sma50-200","relative20","recovery5"):
+    if detector in ("sma50-200","relative20","recovery5","volume20"):
         result["detector"] = detector
         result["warmup_observed_sessions"] = len(set(bars) & (set(calendar(warmup=True))-set(sessions)))
     if detector == "relative20":
@@ -205,6 +235,22 @@ def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
         result["baseline_correction"] = base_result
         result["episodes"] = [e for e in episodes if e["start"] >= START.isoformat()
                               or (e["confirmation"] or "") >= START.isoformat()]
+    if detector == "volume20":
+        base_result = audit_detector(symbol, sessions, baseline, labels, objective=objective, **PARAMS)
+        if base_result["valid_count"] != result["valid_count"]:
+            raise ValueError("Cohortes de comparación no equivalentes")
+        b, c = base_result["matrix"], result["matrix"]
+        fp = (b["false_positive"] - c["false_positive"]) / b["false_positive"] if b["false_positive"] else None
+        tp = c["true_positive"] / b["true_positive"] if b["true_positive"] else None
+        result["baseline_price_only"] = base_result
+        result["incremental_criterion"] = {
+            "fp_reduction_pct": None if fp is None else 100 * fp,
+            "tp_retention_pct": None if tp is None else 100 * tp,
+            "met": None if fp is None or tp is None else fp >= .25 and tp >= .75,
+        }
+        result["volume_valid_sessions"] = sum(d in volumes and volumes[d] is not None
+                                               and isfinite(volumes[d]) and volumes[d] > 0 for d in sessions)
+        result["volume_basis"] = "Volumen tal como figura en archivo Yahoo ajustado; ajuste de volumen no acreditado, no flujo."
     result["observed_sessions"] = len(set(bars) & set(sessions))
     result["alert_episode_starts"] = [d.isoformat() for d in sessions if signals[d] is True]
     result["alerts"] = [{"day": d.isoformat(), "label_status": labels[d]["status"],
@@ -214,8 +260,9 @@ def evaluate(bars, symbol="SPY", *, detector="correction", qqq=None):
     alerted = m["true_positive"] + m["false_positive"]
     result["alert_positive_fraction_pct"] = (
         round(100 * m["true_positive"] / alerted, 4) if alerted else None)
-    if detector == "recovery5":
-        for report in (result, result["baseline_correction"]):
+    if detector in ("recovery5", "volume20"):
+        baseline_key = "baseline_correction" if detector == "recovery5" else "baseline_price_only"
+        for report in (result, result[baseline_key]):
             matrix = report["matrix"]
             positive = matrix["true_positive"] + matrix["false_negative"]
             alerted = matrix["true_positive"] + matrix["false_positive"]
@@ -231,16 +278,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prices", type=Path, required=True)
     parser.add_argument("--symbol", choices=SYMBOLS, default="SPY")
-    parser.add_argument("--detector", choices=("correction","sma50-200","relative20","recovery5"), default="correction")
+    parser.add_argument("--detector", choices=("correction","sma50-200","relative20","recovery5","volume20"), default="correction")
     parser.add_argument("--qqq-prices", type=Path, help="CSV QQQ para el detector relativo")
     args = parser.parse_args()
-    if args.detector in ("sma50-200","relative20","recovery5") and args.symbol != "SPY":
+    if args.detector in ("sma50-200","relative20","recovery5","volume20") and args.symbol != "SPY":
         parser.error("Ensayo predeclarado con SPY como objetivo")
     if (args.detector == "relative20") != (args.qqq_prices is not None):
         parser.error("--qqq-prices se requiere exclusivamente con --detector relative20")
     qqq = load_bars(args.qqq_prices, "QQQ", warmup=True) if args.qqq_prices else None
-    bars = load_bars(args.prices, args.symbol, warmup=args.detector!="correction")
-    print(json.dumps(evaluate(bars, args.symbol, detector=args.detector, qqq=qqq), indent=2, ensure_ascii=False))
+    volumes = {} if args.detector == "volume20" else None
+    bars = load_bars(args.prices, args.symbol, warmup=args.detector!="correction", volumes=volumes)
+    print(json.dumps(evaluate(bars, args.symbol, detector=args.detector, qqq=qqq, volumes=volumes), indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":

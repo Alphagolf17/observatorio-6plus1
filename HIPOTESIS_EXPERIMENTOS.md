@@ -487,3 +487,33 @@ de movimientos anómalos o anticipación; falta calibración/seguimiento
 prospectivo y cotejo con noticias antes de cualquier conclusión.
 Cinco pruebas focales, incl. empate, cobertura 19/20, captura ajena
 y fecha futura, base incompatible y abstención independiente.
+
+## H-REG-VOL-001 — deterioro y volumen incremental (02/01/2027)
+
+Prerregistro 02/01/2027 17:05 UTC antes de cálculo: SPY USD ajustado
+Yahoo Finance vía yfinance, calentamiento 2016, cohorte 2017–19, reserva
+2020+ intacta. Cierre <=99% del cierre anterior (baseline); candidato
+misma regla **y** volumen >=1,5 veces mediana de 20 sesiones previas
+consecutivas, sin volumen actual en mediana. Solo cohorte común: cierre
+válido actual y previo, volumen positivo finito actual y 20 previos
+y sin huecos. Volumen como lo entrega archivo, sin asegurar método de
+ajuste por split ni disponibilidad histórica; no flujo. Objetivo
+−5% antes de +5% a cierres H20 desde próxima apertura ajustada proxy.
+Criterio previo descriptivo: reducción FP >=25% y retención TP >=75%,
+abstención con denominadores nulos; no optimizar.
+Reproducción: `python experimento_correccion_spy.py --prices historico_inicial/market_SPY_adjusted.csv --detector volume20`.
+Un contraste incremental, no validación.
+
+Resultado negativo respecto criterio: prefijo 1007 líneas (cabecera +
+1006 sesiones 2016–19) de blob 3e3c40871dd2325d4e559b70aca6366e9d742845
+main 8ebc0abd, captura 02/01/2027 16:12:01.955183 UTC; 1006/1006
+volúmenes positivos finitos, 252 calentamiento, 754 cohorte, 734
+maduración válida, 20 excluidas por etiqueta. Baseline TP9 FP42 TN601
+FN82 (9/51=17,65% precisión, 82/91 omitidas); candidato TP6 FP26 TN617
+FN85 (6/32=18,75%, 85/91 omitidas). Prevalencia 91/734=12,3978%.
+Reducción FP 16/42=38,0952%; retención TP 6/9=66,6667%, no alcanza
+75%; no justifica filtro productivo. Ventanas 1 componente solapado,
+máximo 35 disjuntas, no episodios independientes. No se infiere
+rentabilidad, causalidad, manipulación, anticipación de noticia ni
+PIT. 15 pruebas focales incl. anteriores, igualdad de umbral,
+hueco, reserva sin parsear, denominador cero y cohorte común.

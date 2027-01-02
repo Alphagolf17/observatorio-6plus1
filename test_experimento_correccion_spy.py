@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 import io
 
-from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate, sma_crossings, relative_crossings, recovery_confirmations
+from experimento_correccion_spy import calendar, first_crossings, load_bars, evaluate, sma_crossings, relative_crossings, recovery_confirmations, volume_comparison
 
 
 class CorrectionTest(TestCase):
@@ -133,3 +133,45 @@ class CorrectionTest(TestCase):
         self.assertEqual(evaluate(spy)["valid_count"],670)
         with self.assertRaises(ValueError):
             evaluate(spy,"QQQ",detector="recovery5")
+
+    def test_volume_threshold_prior_only_and_gap(self):
+        days = [date(2016,1,1)+timedelta(days=i) for i in range(25)]
+        bars = {d:(100,100 if i<20 else 99) for i,d in enumerate(days)}
+        # Mediana previa 100; incluye igualdad, no volumen futuro.
+        vols = {d:100 for d in days}
+        vols[days[20]] = 150
+        base, candidate = volume_comparison(days,bars,vols)
+        self.assertIsNone(candidate[days[19]])
+        self.assertIs(base[days[20]],True)
+        self.assertIs(candidate[days[20]],True)
+        vols[days[20]] = 149
+        self.assertIs(volume_comparison(days,bars,vols)[1][days[20]],False)
+        vols[days[24]] = 100000
+        self.assertIs(volume_comparison(days,bars,vols)[1][days[20]],False)
+        vols.pop(days[19])
+        base, candidate = volume_comparison(days,bars,vols)
+        self.assertIsNone(base[days[20]])
+        self.assertIsNone(candidate[days[20]])
+
+    def test_volume_loader_positive_only_and_reserve_untouched(self):
+        data = ("date,open,close,volume,symbol,source,price_basis\n"
+                "2016-01-04,100,101,0,SPY,Yahoo Finance via yfinance,dividend_and_split_adjusted\n"
+                "2016-01-05,100,101,150,SPY,Yahoo Finance via yfinance,dividend_and_split_adjusted\n"
+                "2020-01-02,BAD,BAD,BAD,BAD,BAD,BAD\n")
+        volumes = {}
+        with patch.object(Path,"open",return_value=io.StringIO(data)):
+            load_bars(Path("csv"),warmup=True,volumes=volumes)
+        self.assertEqual(volumes,{date(2016,1,4):None,date(2016,1,5):150})
+
+    def test_volume_common_cohort_and_zero_denominator(self):
+        days = calendar(warmup=True)
+        bars = {d:(100,100) for d in days}
+        volumes = {d:100 for d in days}
+        result = evaluate(bars,detector="volume20",volumes=volumes)
+        self.assertEqual(result["valid_count"],734)
+        self.assertEqual(result["valid_count"],result["baseline_price_only"]["valid_count"])
+        self.assertIsNone(result["incremental_criterion"]["met"])
+        volumes.pop(days[300])
+        result = evaluate(bars,detector="volume20",volumes=volumes)
+        self.assertEqual(result["valid_count"],713)
+        self.assertEqual(result["valid_count"],result["baseline_price_only"]["valid_count"])
