@@ -860,6 +860,64 @@ def event_lines(path, multi, signal):
         return ["", "Estudio de evento local sin verificar: entrada incompatible o fuera del corte."]
 
 
+def analyst_lines(path, as_of, reference):
+    """Lectura local de piezas registradas, separada de la fotografía de mercado."""
+    from datetime import datetime, timezone
+    from registro_analistas import informe, instante
+    names = {"cava": "José Luis Cava", "pizarra": "La Pizarra de Andrés"}
+    states = {"con_evidencia": "tesis con evidencia declarada",
+              "solo_metadatos": "solo metadatos",
+              "sin_publicacion_fechada_registrada": "sin publicación fechada registrada"}
+    evidence = {"solo_metadatos": "solo metadatos", "subtitulos_revisados": "subtítulos revisados declarados",
+                "texto_autor_revisado": "texto del autor revisado declarado"}
+
+    def unique_keys(pairs):
+        result = {}
+        for k, v in pairs:
+            if k in result:
+                raise ValueError("JSON duplicado")
+            result[k] = v
+        return result
+
+    def plain(text):
+        # Evitar que el contenido declarado se confunda con formato del informe.
+        return (text.replace("\\", "\\\\").replace("|", r"\|")
+                .replace("[", r"\[").replace("]", r"\]")
+                .replace("<", "&lt;").replace(">", "&gt;"))
+
+    try:
+        now = instante(as_of)
+        if now > datetime.now(timezone.utc):
+            raise ValueError("Corte futuro")
+        rows = [json.loads(line, object_pairs_hook=unique_keys)
+                for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        result = informe(rows, now, 3)
+        lines = ["", "## Analistas · registro local, separado del cierre", "",
+                 f"Foto de mercado {reference}; corte explícito UTC {result['as_of_utc']} "
+                 f"· ventana {result['ventana_dias']} días.",
+                 "Cobertura de publicaciones fechadas registradas:"]
+        lines.extend(f"- {names[key]}: {states[value]}."
+                     for key, value in result["cobertura"].items())
+        lines += ["", f"Publicaciones fechadas registradas: {len(result['publicaciones'])}."]
+        for row in result["publicaciones"]:
+            lines += [f"- {names[row['analista']]} · {plain(row['titulo'])}",
+                      f"  Publicación UTC declarada {row['publicado_en_utc']} · captura UTC "
+                      f"{row['capturado_en_utc']} · {evidence[row['evidencia']]} · {row['url']}."]
+            if row["tesis"]:
+                lines.append(f"  Tesis declarada: {plain(row['tesis'])} · evidencia {row['enlace_evidencia']}.")
+        lines += ["", f"Capturas con publicación no verificada: {len(result['fecha_no_verificada'])} "
+                  "(no cuentan como novedad ni tesis)."]
+        for row in result["fecha_no_verificada"]:
+            lines += [f"- {names[row['analista']]} · {plain(row['titulo'])} · captura UTC "
+                      f"{row['capturado_en_utc']} · {row['url']}."]
+        lines.append("Datos declarados en NDJSON local; el panel no autentica fuentes ni consulta red. "
+                     "Título no equivale a contenido; sin publicación registrada no significa que "
+                     "el analista no haya publicado. No convierte tesis en hechos, predicciones o señales.")
+        return lines
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
+        return ["", "Registro local de analistas sin verificar: entrada o corte incompatible."]
+
+
 def rotation_lines(multi):
     """Diagnóstico local reutilizando el ranking histórico, sin generar artefactos."""
     from analisis_rotacion import load_snapshots, build_report
@@ -967,7 +1025,11 @@ def main():
     parser.add_argument("--rotacion", action="store_true", help="comparar rotación archivada local sin consultas")
     parser.add_argument("--cambios-macro", action="store_true", help="comparar observaciones macro archivadas sin consultas")
     parser.add_argument("--evento", type=Path, action="append", metavar="JSON", help="replay local de un evento, solo --archivo")
+    parser.add_argument("--analistas", type=Path, metavar="NDJSON", help="registro local de analistas, solo --archivo")
+    parser.add_argument("--analistas-as-of", help="corte ISO con zona explícito, requiere --analistas")
     args = parser.parse_args()
+    if bool(args.analistas) != bool(args.analistas_as_of) or (args.analistas and not args.archivo):
+        parser.error("--analistas y --analistas-as-of requieren ambos argumentos y --archivo")
     if bool(args.tesis) != bool(args.tesis_as_of) or (args.tesis and not args.archivo):
         parser.error("--tesis y --tesis-as-of requieren ambos argumentos y --archivo")
     if args.evento and (not args.archivo or len(args.evento) != 1):
@@ -1009,6 +1071,8 @@ def main():
         lines.extend(macro_changes_lines(multi, signal, previous_multi, previous))
     if args.evento:
         lines.extend(event_lines(args.evento[0], multi, signal))
+    if args.analistas:
+        lines.extend(analyst_lines(args.analistas, args.analistas_as_of, multi["reference_close_date"]))
     if args.seguimiento:
         lines.extend(seguimiento_lines(multi, signal))
     if args.rotacion:
