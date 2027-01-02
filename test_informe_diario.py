@@ -894,3 +894,49 @@ class DailyTests(unittest.TestCase):
                      ["--archivo","--evento","a.json","--evento","b.json"]):
             with patch("sys.argv",["informe_diario.py",*args]),self.assertRaises(SystemExit):
                 report.main()
+
+    def test_private_thesis_cli_and_future_evidence(self):
+        import io
+        from ficha_tesis import ficha_id, validar
+        data = json.loads(Path(__file__).with_name("ejemplo_ficha_tesis.json").read_text())
+        data["revision"] = None
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)/"secret-name.json"
+            def execute(cut="2026-10-05T12:00:00Z"):
+                p.write_text(json.dumps(data))
+                with patch("sys.argv",["informe_diario.py","--archivo","--tesis",str(p),
+                                      "--tesis-as-of",cut]), \
+                     patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                     patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                     patch("ficha_tesis.validar",wraps=validar) as spy:
+                    report.main()
+                    self.assertLessEqual(spy.call_count,1)
+                    return stdout.getvalue()
+            text=execute()
+            self.assertIn("Estado de ficha: datos_insuficientes",text)
+            self.assertIn("Sin revisión declarada",text)
+            self.assertIn(ficha_id(data["ficha"]),text)
+            self.assertIn("No es una evaluación histórica",text)
+            self.assertIn("Abstención de decisión automática",text)
+            self.assertNotIn("secret-name",text)
+            data["pruebas"][0]["conocida_en"]="2026-10-06T12:00:00Z"
+            data["pruebas"][0]["observacion"]="private-error-value"
+            text=execute()
+            self.assertIn("Ficha de tesis local sin resultado",text)
+            self.assertNotIn("private-error-value",text)
+            self.assertNotIn("secret-name",text)
+            self.assertIn("Semáforo",text)
+            self.assertIn("sin resultado",execute("2099-01-01T00:00:00Z"))
+            self.assertIn("sin resultado",execute("2026-10-05T12:00:00"))
+
+    def test_private_thesis_only_explicit_archive(self):
+        for args in (["--archivo","--tesis","x"],["--archivo","--tesis-as-of","x"],
+                     ["--diario","--tesis","x","--tesis-as-of","x"],
+                     ["--incidencia","--tesis","x","--tesis-as-of","x"]):
+            with patch("sys.argv",["informe_diario.py",*args]), self.assertRaises(SystemExit):
+                report.main()
+        with patch("sys.argv",["informe_diario.py","--archivo"]), \
+             patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+             patch.object(report,"private_thesis_lines") as panel:
+            report.main()
+            panel.assert_not_called()
