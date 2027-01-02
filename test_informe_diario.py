@@ -993,3 +993,46 @@ class DailyTests(unittest.TestCase):
                      ["--incidencia","--analistas","local.ndjson","--analistas-as-of","2026-12-03T10:00:00Z"]):
             with patch("sys.argv",["informe_diario.py",*args]),self.assertRaises(SystemExit):
                 report.main()
+
+    def test_volatility_terms_archive_exact_date_and_degradation(self):
+        import io
+        from volatilidad_plazos import comparar_archivos
+        files = {"VIX.csv":"DATE,OPEN,HIGH,LOW,CLOSE\n12/03/2026,1,1,1,18.5\n",
+                 "VIX3M.csv":"DATE,OPEN,HIGH,LOW,CLOSE\n12/03/2026,1,1,1,20.75\n"}
+        def open_file(path,*args,**kwargs):
+            if str(path) not in files: raise FileNotFoundError("local-path")
+            return io.StringIO(files[str(path)])
+        def execute(*extra,same=False):
+            with patch("sys.argv",["informe_diario.py","--archivo",*extra]), \
+                 patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                 patch.object(Path,"samefile",return_value=same), \
+                 patch.object(Path,"open",open_file), \
+                 patch("sys.stdout",new_callable=io.StringIO) as stdout, \
+                 patch("volatilidad_plazos.comparar_archivos",wraps=comparar_archivos) as spy, \
+                 patch.object(report,"context",side_effect=AssertionError("no red")):
+                report.main()
+                return stdout.getvalue(),spy.call_count
+        args=("--volatilidad-plazos","VIX.csv","VIX3M.csv")
+        result,calls=execute(*args)
+        self.assertEqual(calls,1)
+        for frag in ("Sesión exacta 2026-12-03","VIX (30 días): 18.5","VIX3M (93 días): 20.75",
+                     "2.25 puntos · pendiente ascendente","no futuros VIX","VIXCLS FRED"):
+            self.assertIn(frag,result)
+        self.assertNotIn("VIX.csv",result)
+        self.assertNotIn("Volatilidad por plazos",execute()[0])
+        self.assertIn("Volatilidad por plazos local sin verificar",execute(*args,same=True)[0])
+        files["VIX3M.csv"]=files["VIX3M.csv"].replace("12/03/2026","12/02/2026")
+        result=execute(*args)[0]
+        self.assertIn("Volatilidad por plazos local sin verificar",result)
+        self.assertIn("Semáforo **amarillo**",result)
+        self.assertNotIn("pendiente ascendente",result)
+        files.pop("VIX3M.csv")
+        self.assertIn("Volatilidad por plazos local sin verificar",execute(*args)[0])
+
+    def test_volatility_terms_options_only_archive_and_one_pair(self):
+        for args in (["--diario","--volatilidad-plazos","a","b"],
+                     ["--incidencia","--volatilidad-plazos","a","b"],
+                     ["--archivo","--volatilidad-plazos","a"],
+                     ["--archivo","--volatilidad-plazos","a","b","--volatilidad-plazos","c","d"]):
+            with patch("sys.argv",["informe_diario.py",*args]),self.assertRaises(SystemExit):
+                report.main()

@@ -727,3 +727,16 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   fechadas, 1 captura sin fecha verificada, no ausencia real de publicaciones.
   Replay solo en memoria; no guardar registro privado ni atribuir tesis.
   Tres pruebas focales (dos nuevas); no red en CLI, ZIP, semáforo o workflow.
+
+- **Volatilidad por plazos local en archivo (02/01/2027):**
+  `python informe_diario.py --archivo --volatilidad-plazos <VIX CSV> <VIX3M CSV>`
+  reutiliza la entrada de `volatilidad_plazos.py`; misma sesión exacta
+  de la foto, dos ficheros distintos, identidad declarada (cabecera común
+  no autentica índices). Cierres faltantes, duplicados o incompatibles
+  se abstienen independientemente. Diferencia VIX3M−VIX y pendiente
+  en puntos de volatilidad implícita anualizada; no curva de futuros,
+  señal ni sustituto de VIXCLS FRED. Prueba real con CSV Cboe locales
+  previamente cotejados hasta 11/12: replay foto11/12 correcto,
+  foto31/12 sin cierre compatible se abstiene. Seis pruebas focales
+  incl. regresiones; no descargar, archivar ni redistribuir tablas
+  o valores, no modificar radar/ZIP/workflows.

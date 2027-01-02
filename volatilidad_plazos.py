@@ -53,6 +53,16 @@ def comparar(vix_csv: TextIO, vix3m_csv: TextIO, sesion: date) -> dict:
     }
 
 
+def comparar_archivos(vix, vix3m, sesion):
+    """Entrada local compartida; la identidad de cada fichero depende de quien lo aporta."""
+    if vix.samefile(vix3m):
+        raise ValueError("Se requieren dos archivos de índices distintos")
+    with vix.open(encoding="utf-8-sig", newline="") as a, vix3m.open(
+        encoding="utf-8-sig", newline=""
+    ) as b:
+        return comparar(a, b, sesion)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sesion", required=True, type=date.fromisoformat)
@@ -60,12 +70,7 @@ def main():
     parser.add_argument("--vix3m", required=True, type=Path, help="Archivo local VIX3M_History.csv")
     args = parser.parse_args()
     try:
-        if args.vix.samefile(args.vix3m):
-            raise ValueError("Se requieren dos archivos de índices distintos")
-        with args.vix.open(encoding="utf-8-sig", newline="") as vix, args.vix3m.open(
-            encoding="utf-8-sig", newline=""
-        ) as vix3m:
-            result = comparar(vix, vix3m, args.sesion)
+        result = comparar_archivos(args.vix, args.vix3m, args.sesion)
     except (OSError, ValueError, csv.Error) as exc:
         parser.exit(1, f"No se obtuvo una comparación válida: {exc}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))
