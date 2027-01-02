@@ -1036,3 +1036,21 @@ class DailyTests(unittest.TestCase):
                      ["--archivo","--volatilidad-plazos","a","b","--volatilidad-plazos","c","d"]):
             with patch("sys.argv",["informe_diario.py",*args]),self.assertRaises(SystemExit):
                 report.main()
+
+    def test_anomaly_panel_only_archive_and_independent_abstention(self):
+        import io
+        for mode in ("--diario","--incidencia"):
+            with patch("sys.argv",["informe_diario.py",mode,"--anomalias"]),self.assertRaises(SystemExit):
+                report.main()
+        def execute(*extra):
+            with patch("sys.argv",["informe_diario.py","--archivo",*extra]), \
+                 patch.object(report,"archived",side_effect=[(self.multi,self.signal),(None,None)]), \
+                 patch("anomalias_relativas.evaluate",side_effect=ValueError("incompatible")) as evaluator, \
+                 patch("sys.stdout",new_callable=io.StringIO) as stdout:
+                report.main()
+                return stdout.getvalue(),evaluator.call_count
+        result,calls=execute("--anomalias")
+        self.assertEqual(calls,1)
+        self.assertIn("Extremos relativos sin verificar",result)
+        self.assertIn("Semáforo **amarillo**",result)
+        self.assertEqual(execute()[1],0)

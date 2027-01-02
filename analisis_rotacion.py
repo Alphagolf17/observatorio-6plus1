@@ -28,7 +28,8 @@ def save_json(path, data):
     )
 
 
-def load_snapshots(*, history=None, through=None, universe=None, price_basis=None):
+def load_snapshots(*, history=None, through=None, universe=None, price_basis=None,
+                   include_capture=False):
     history = HISTORY if history is None else history
     snapshots = {}
 
@@ -87,9 +88,19 @@ def load_snapshots(*, history=None, through=None, universe=None, price_basis=Non
                            or not math.isfinite(a["relative_vs_spy_pp"][str(n)])
                            for a in assets for n in (5, 20, 60))):
                 raise ValueError(f"Universo o relativos incoherentes: {day}")
-        snapshots[day] = {
-            a["symbol"]: a for a in assets
-        }
+        rows = {a["symbol"]: a for a in assets}
+        if include_capture:
+            from datetime import date
+            from calendario_radar import session_end
+            from validar_zip import check_asset_values
+            stamp = datetime.fromisoformat(data["generated_at_utc"])
+            end = session_end("SPY", date.fromisoformat(day))
+            if stamp.utcoffset() != timezone.utc.utcoffset(stamp) or end is None or stamp < end:
+                raise ValueError(f"Captura de sesión no verificable: {day}")
+            check_asset_values(assets)
+            snapshots[day] = {"assets": rows, "capture": stamp}
+        else:
+            snapshots[day] = rows
 
     return snapshots
 

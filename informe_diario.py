@@ -942,6 +942,38 @@ def volatility_term_lines(paths, reference):
         return ["", "Volatilidad por plazos local sin verificar: entrada incompatible o falta un cierre de la sesión."]
 
 
+def anomaly_lines(multi):
+    """Extremos descriptivos sobre un rango fijo de fotografías previas."""
+    from anomalias_relativas import evaluate, WINDOW
+    try:
+        result = evaluate(HISTORY, multi)
+        lines = ["", "## Extremos de fuerza relativa · replay descriptivo", "",
+                 f"Foto {result['session']} · captura UTC {result['capture_utc']}. "
+                 f"{result['eligible_count']} fotos anteriores elegibles, "
+                 f"{result['excluded_count']} excluidas (parciales o no anteriores en captura)."]
+        if result["rows"] is None:
+            lines.append(f"Sin comparación: se exigen {WINDOW} fotos completas compatibles, "
+                         f"hay {len(result['reference_dates'])}.")
+        else:
+            dates = result["reference_dates"]
+            lines += [f"Rango de {len(dates)} fotos completas anteriores: {dates[0]} a {dates[-1]}. "
+                      "Relativo a SPY en 5 sesiones (pp).",
+                      "", "| Activo USD | Actual | Mínimo previo | Máximo previo | Estado |",
+                      "|---|---:|---:|---:|---|"]
+            labels = {"supera_maximo":"sobre máximo","cae_bajo_minimo":"bajo mínimo",
+                      "dentro_rango":"dentro del rango"}
+            for row in result["rows"]:
+                lines.append(f"| {row['symbol']} | {fmt(row['value'],4)} | {fmt(row['low'],4)} | "
+                             f"{fmt(row['high'],4)} | {labels[row['status']]} |")
+        lines.append("Regla fija 02/01/2027: extremos estrictos (empate no extremo), "
+                     "SPY y BTC excluidos. Fotos no son sesiones consecutivas; ventanas solapadas, "
+                     "replay de datos ya vistos, sin validación estadística. No p-valor, probabilidad, "
+                     "flujos, conocimiento anticipado, causalidad ni señal de inversión.")
+        return lines
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
+        return ["", "Extremos relativos sin verificar: fotografías incompatibles o captura no acreditada."]
+
+
 def rotation_lines(multi):
     """Diagnóstico local reutilizando el ranking histórico, sin generar artefactos."""
     from analisis_rotacion import load_snapshots, build_report
@@ -1053,7 +1085,10 @@ def main():
     parser.add_argument("--analistas-as-of", help="corte ISO con zona explícito, requiere --analistas")
     parser.add_argument("--volatilidad-plazos", type=Path, nargs=2, action="append", metavar=("VIX_CSV","VIX3M_CSV"),
                         help="dos CSV Cboe locales, solo --archivo")
+    parser.add_argument("--anomalias", action="store_true", help="extremos relativos de 5 sesiones en fotos previas, solo --archivo")
     args = parser.parse_args()
+    if args.anomalias and not args.archivo:
+        parser.error("--anomalias solo se admite con --archivo")
     if args.volatilidad_plazos and (not args.archivo or len(args.volatilidad_plazos) != 1):
         parser.error("--volatilidad-plazos solo admite dos CSV con --archivo")
     if bool(args.analistas) != bool(args.analistas_as_of) or (args.analistas and not args.archivo):
@@ -1101,6 +1136,8 @@ def main():
         lines.extend(event_lines(args.evento[0], multi, signal))
     if args.analistas:
         lines.extend(analyst_lines(args.analistas, args.analistas_as_of, multi["reference_close_date"]))
+    if args.anomalias:
+        lines.extend(anomaly_lines(multi))
     if args.volatilidad_plazos:
         lines.extend(volatility_term_lines(args.volatilidad_plazos[0], multi["reference_close_date"]))
     if args.seguimiento:
