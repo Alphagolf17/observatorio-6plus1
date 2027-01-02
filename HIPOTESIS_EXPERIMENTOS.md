@@ -454,3 +454,36 @@ criterio previo; n=2 insuficiente para certificar utilidad y no se
 promueve a producción. Una hipótesis nueva, dos reglas comparadas
 en el mismo periodo ya explorado. No prueba rentabilidad, PIT, precios
 ejecutables, costes o causalidad.
+
+### H-REL-EXT-001 · extremos de relativo 5 sesiones (02/01/2027)
+
+Protocolo previo: comparar diferencial 5 sesiones frente SPY (pp, base
+Yahoo ajustada) de 18 símbolos fijos del núcleo (ETF/acción en USD
+cotizados en EE. UU.: QQQ, IWM, SMH, XLK, XLF, XLE, XLI, XLV, XLP, XLU,
+CIBR, COPX, GLD, EWT, EWY, FXI, VGK, ASML ADR), excluir SPY y BTC del
+reloj UTC continuo. Para foto completa actual, ordenar las fotos completas
+anteriores por fecha de sesión, exigir captura UTC estrictamente anterior
+a la actual y elegir últimas 20; no usar parcial ni futuro. Base, universo,
+calendario, fecha, precio y relativos validados. Si falta cobertura o hay
+incoherencia, abstención. Extremos estrictos fuera de mínimo/máximo de
+20 fotos; igualdad no extremo. No ajustar ventana/activos ni buscar
+noticias para seleccionar casos. Único replay descriptivo con fecha 31/12
+sobre datos ya vistos, no validación, sin precio futuro ni holdout del
+laboratorio. Ventanas 5 sesiones solapadas y fotos no son sesiones
+consecutivas; no p-valores ni señal. Criterio previo descriptivo: registrar
+todos los extremos y no extremos, no inferir eficacia, causalidad,
+flujos, manipulación ni conocimiento anticipado. Una futura noticia
+requiere registro temporal propio y no prueba primera publicación universal.
+Reproducción: `python informe_diario.py --archivo --anomalias`.
+
+Resultado del primer replay: 34 fotos en archivo hasta31/12/2026, 32
+anteriores elegibles, 1 parcial excluida. Últimas 20 anteriores
+17/11–30/12, 18 símbolos comparables, 0 por encima del máximo, 0
+por debajo del mínimo, 18 dentro del rango. Captura actual
+01/01/2027 18:29:15.714262 UTC. 36 blobs de fotos y señales cotejados
+con main 6c30c4d. Sin buscar noticias ni evaluar predicción: un caso
+descriptivo negativo para presencia de extremos, no prueba de ausencia
+de movimientos anómalos o anticipación; falta calibración/seguimiento
+prospectivo y cotejo con noticias antes de cualquier conclusión.
+Cinco pruebas focales, incl. empate, cobertura 19/20, captura ajena
+y fecha futura, base incompatible y abstención independiente.

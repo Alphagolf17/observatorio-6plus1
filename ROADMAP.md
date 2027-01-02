@@ -740,3 +740,15 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   foto31/12 sin cierre compatible se abstiene. Seis pruebas focales
   incl. regresiones; no descargar, archivar ni redistribuir tablas
   o valores, no modificar radar/ZIP/workflows.
+
+- **H-REL-EXT-001 · extremos de relativo 5 sesiones (02/01/2027):**
+  `python informe_diario.py --archivo --anomalias` muestra actual,
+  mínimo/máximo de últimas 20 fotos completas precedentes, 18 activos
+  USD fijos excluidos SPY y BTC. Reutiliza lectura de rotación y
+  controles de foto/precios; fecha y sello UTC anteriores, base
+  ajustada y mismas referencias. Sin 20 elegibles, abstención.
+  Replay real31/12: 32 elegibles/1 parcial excluida; 20 previas
+  17/11–30/12, 0/18 extremos estrictos, 18 dentro de rango. No
+  valida señal ni anticipación de noticias. Regla registrada antes
+  del cálculo, sin consultar noticias ni tocar reserva, semáforo,
+  ZIP, flujo diario. Ver HIPOTESIS_EXPERIMENTOS.
