@@ -767,3 +767,13 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   flujos, causalidad ni señal. Tres tests focales. Consulta efímera:
   https://www.eia.gov/about/copyrights_reuse.php exceptúa material de
   terceros; no copiar tablas/valores ni activar ZIP/workflow.
+
+- **H-REG-VOL-001 (02/01/2027):** detector exploratorio manual
+  `experimento_correccion_spy.py --prices ... --detector volume20`.
+  Evalúa caída diaria −1% y filtro volumen 1,5× mediana 20 previas,
+  cohorte común SPY 2017–19 (calentamiento 2016), H20 deterioro.
+  734 ventanas maduras, base 9TP/42FP, filtro 6TP/26FP; reduce FP
+  38,10% pero retiene solo 66,67% TP frente a criterio previo 75%:
+  resultado negativo, no promover. Volumen no flujo, muestra
+  solapada, proxy ajustado, no PIT. 15 tests focales, reserva intacta.
+  HIPOTESIS_EXPERIMENTOS conserva protocolo, blob y matrices.
