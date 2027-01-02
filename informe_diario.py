@@ -260,6 +260,62 @@ def private_scenario_lines(data, expected, positions, session, cash_args):
     return lines
 
 
+def private_thesis_lines(path, as_of, archive_session):
+    """Lectura local de una ficha ajena al cierre archivado, sin generar señales."""
+    from datetime import datetime, timezone
+    from ficha_tesis import validar
+    from estudio_eventos import instante
+
+    def unique_keys(pairs):
+        out = {}
+        for k, v in pairs:
+            if k in out:
+                raise ValueError("Clave duplicada")
+            out[k] = v
+        return out
+
+    try:
+        cut = instante(as_of)
+        if cut > datetime.now(timezone.utc):
+            raise ValueError("Corte futuro")
+        data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_keys)
+        if set(data) != {"ficha", "pruebas", "revision"} or not isinstance(data["pruebas"], list):
+            raise ValueError("Entrada no válida")
+        out = validar(**data, ahora=cut)
+        f, rev = data["ficha"], data["revision"]
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ArithmeticError):
+        return ["", "Ficha de tesis local sin resultado; entrada o corte incompatible. "
+                "Abstención: no se genera señal ni orden."]
+    lines = ["", "## Ficha de tesis local · revisión separada del archivo",
+             f"Cierre archivado: {archive_session} · corte declarado de ficha: {cut.isoformat()} UTC.",
+             "No es una evaluación histórica del cierre archivado; no se verifica la fecha de publicación.",
+             f"ID: {out['id']} · huella de ficha: {out['version_sha256']}.",
+             f"Instrumento: {f['instrumento']} · carril: {f['carril']}.",
+             f"Redactada: {instante(f['redactada_en']).isoformat()} · "
+             f"vence: {instante(f['vence_en']).isoformat()} UTC.",
+             f"- Tesis: {f['tesis']}",
+             f"- Contraargumento: {f['contraargumento']}",
+             f"- Confirmación: {f['confirmacion']}",
+             f"- Invalidación: {f['invalidacion']}",
+             f"- Concentración a revisar: {f['factor_concentracion']}",
+             "Evidencia declarada conocida al redactar:"]
+    for e in data["pruebas"]:
+        lines.append(f"- {instante(e['conocida_en']).isoformat()} UTC · {e['observacion']} · {e['fuente']}")
+    if not data["pruebas"]:
+        lines.append("- Sin evidencia declarada.")
+    if rev is None:
+        lines.append("Sin revisión declarada; calidad de precio y exposición desconocidas.")
+    else:
+        lines.extend([f"Revisión declarada: {instante(rev['revisada_en']).isoformat()} UTC · {rev['fuente']}",
+                      f"Confirmación {rev['confirmada']} · invalidación {rev['invalidada']} · "
+                      f"concentración {rev['concentracion']} · calidad de precio {rev['calidad_precio']}.",
+                      f"Motivo: {rev['motivo']}"])
+    lines.extend([f"Estado de ficha: {out['estado']}.",
+                  "Abstención de decisión automática: no se asigna puntuación, probabilidad, señal validada ni orden. "
+                  "Coherencia estructural y temporal, no veracidad independiente ni certificación de publicación."])
+    return lines
+
+
 def private_mwr_lines(path):
     """Compara dos terminales documentados por el llamante, sin re-simular SPYL."""
     from decimal import Decimal
@@ -895,6 +951,9 @@ def main():
                         help="añadir agenda Q4 de ASML/TSMC al consultar el archivo")
     parser.add_argument("--asml-evidence", type=Path,
                         help="evidencia IR local ASML (hasta 48 h), requiere --agenda-resultados")
+    parser.add_argument("--tesis", type=Path, metavar="JSON",
+                        help="ficha local explícita, solo --archivo y salida estándar")
+    parser.add_argument("--tesis-as-of", help="corte ISO con zona explícito, requiere --tesis")
     parser.add_argument("--rentabilidad-eur", type=Path, metavar="JSON",
                         help="MWR histórico privado local, solo --archivo y salida estándar")
     parser.add_argument("--cartera-eur", type=Path, metavar="JSON",
@@ -909,6 +968,8 @@ def main():
     parser.add_argument("--cambios-macro", action="store_true", help="comparar observaciones macro archivadas sin consultas")
     parser.add_argument("--evento", type=Path, action="append", metavar="JSON", help="replay local de un evento, solo --archivo")
     args = parser.parse_args()
+    if bool(args.tesis) != bool(args.tesis_as_of) or (args.tesis and not args.archivo):
+        parser.error("--tesis y --tesis-as-of requieren ambos argumentos y --archivo")
     if args.evento and (not args.archivo or len(args.evento) != 1):
         parser.error("--evento solo admite un JSON con --archivo")
     if args.cambios_macro and not args.archivo:
@@ -1023,6 +1084,8 @@ def main():
             lines.extend(private_portfolio_lines(args.cartera_eur))
         except (ValueError, KeyError, TypeError, ArithmeticError, OSError, AttributeError):
             lines.extend(["", "Cartera EUR local sin verificar; entrada incompatible o no disponible."])
+    if args.tesis:
+        lines.extend(private_thesis_lines(args.tesis, args.tesis_as_of, multi["reference_close_date"]))
     if args.rentabilidad_eur:
         try:
             lines.extend(private_mwr_lines(args.rentabilidad_eur))

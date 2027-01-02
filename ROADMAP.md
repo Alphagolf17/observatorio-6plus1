@@ -706,3 +706,10 @@ Usar estados separados por componente: **pendiente · en desarrollo · desarroll
   No es disponibilidad PIT, ejecución, causalidad ni señal; sin
   consultar red, escribir artefactos, o activar diario. Tres focales
   (dos nuevas), CLI real con foto31/12/2026 y cuatro blobs cotejados.
+
+- **Informe privado, ficha de tesis opcional:** `--archivo --tesis JSON
+  --tesis-as-of ISO-con-zona` reutiliza `ficha_tesis.validar` con su esquema
+  ficha/pruebas/revision. Corte explícito no futuro separado del archivo,
+  ID/huella, carril y condiciones, evidencia conocida, calidad de precio,
+  concentración, revisión y estado; abstención si inválida. Sin confirmar
+  publicación ni veracidad, puntuación, señal u orden; solo stdout local.
